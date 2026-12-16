@@ -111,7 +111,6 @@ func TestPictureOfOneWorkflow(t *testing.T) {
 		"document-features": {
 			"before close-silent-issues > state issues.closed yes",
 			"job document > state issues.opened yes",
-			"job document > state issues.typed:Task yes",
 			"state issues.closed > job document yes",
 			"state issues.opened > next triage-new-issues no",
 		},
@@ -135,26 +134,26 @@ func TestPictureOfOneWorkflow(t *testing.T) {
 	}
 }
 
-func TestFacetsAreWhatTheWorkflowsTouch(t *testing.T) {
+func TestFacetsAreWhatTheWorkflowsAskFor(t *testing.T) {
 	r := &renderer{cfg: config.Config{Lang: "en"}, graph: example(t, "en")}
-	f, err := r.frame("", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	facets, values := r.facets()
 	got := map[string][]string{}
 	var names []string
-	for _, x := range f.Facets {
+	for _, x := range facets {
 		names = append(names, x.Name)
 		for _, o := range x.Options {
 			got[x.Name] = append(got[x.Name], o.Value)
 		}
 	}
-	// No example sets a milestone, an assignee or a project.
-	if want := []string{"trigger", "action", "label", "type"}; !slices.Equal(names, want) {
+	if want := []string{"trigger", "label", "reason"}; !slices.Equal(names, want) {
 		t.Errorf("offers %v, want %v", names, want)
 	}
-	if !slices.Contains(got["trigger"], "schedule") || !slices.Contains(got["label"], "needs-info") || !slices.Equal(got["type"], []string{"Task"}) {
-		t.Errorf("got %v", got)
+	// in-progress is only ever added, so there is nothing to narrow to.
+	if want := []string{"triage", "bug", "feature", "needs-info", "accepted"}; !slices.Equal(got["label"], want) {
+		t.Errorf("labels %v, want %v", got["label"], want)
+	}
+	if v := values[node(t, r.graph, "triage-new-issues")]; len(v["label"]) > 0 {
+		t.Errorf("a workflow with no condition matches %v", v["label"])
 	}
 }
 

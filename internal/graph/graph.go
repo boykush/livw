@@ -112,7 +112,7 @@ func kindIDs(flows []*workflow.Workflow, kinds config.Kinds) []string {
 	}
 	types := slices.Clone(kinds.Types)
 	for _, w := range flows {
-		for _, c := range conds(w) {
+		for _, c := range Conds(w) {
 			for _, t := range c.Compared(typePath) {
 				if !slices.Contains(types, t) {
 					types = append(types, t)
@@ -126,7 +126,8 @@ func kindIDs(flows []*workflow.Workflow, kinds config.Kinds) []string {
 	return out
 }
 
-func conds(w *workflow.Workflow) []expr.Expr {
+// Conds lists every condition in a workflow.
+func Conds(w *workflow.Workflow) []expr.Expr {
 	var out []expr.Expr
 	for _, j := range w.Jobs {
 		out = append(out, j.Conds...)
@@ -260,7 +261,7 @@ func ports(w *workflow.Workflow) []Port {
 		}
 		for _, typ := range types {
 			event := t.Event + "." + typ
-			for _, c := range conds(w) {
+			for _, c := range Conds(w) {
 				for _, arg := range c.Compared(argPath[event]) {
 					p := Port{Event: event, Arg: arg}
 					if !slices.ContainsFunc(out, func(q Port) bool { return q.ID() == p.ID() }) {
