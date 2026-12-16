@@ -49,7 +49,7 @@ body select { background: #fff; border-color: #c5c9d3; }
 
 .title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 24px; padding: 24px 32px 8px; }
 .title h1 { font-size: 22px; line-height: 1.4; font-weight: 600; }
-.title p { grid-column: 1 / -1; color: var(--muted); }
+.title p { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
 .file { overflow-wrap: anywhere; }
 .picture { padding: 8px 32px 20px; }
 
