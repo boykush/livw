@@ -31,10 +31,15 @@ body select { background: #fff; border-color: #c5c9d3; }
 .list { flex: none; width: 288px; border-right: 1px solid var(--rule); }
 .find { position: sticky; top: 0; padding: 12px 20px; background: #fff; border-bottom: 1px solid var(--rule); }
 .find input { width: 100%; }
-.facets { display: flex; gap: 8px; margin-top: 8px; }
-.facets label { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); }
-.facets select { display: block; width: 100%; padding: 0 6px !important; color: var(--text); text-overflow: ellipsis; }
-.facets select.set { border-color: var(--link); background: #eceefc; }
+.facets summary { width: fit-content; margin-top: 8px; padding: 4px 0; font-size: 12px; color: var(--muted); cursor: pointer; }
+.facets summary:hover { color: var(--text); }
+.facets label { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; color: var(--muted); }
+.facets select { width: 100%; color: var(--text); text-overflow: ellipsis; }
+#chosen { display: flex; flex-wrap: wrap; gap: 4px; }
+#chosen:not(:empty) { margin-top: 4px; }
+#chosen button { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 8px; font-size: 12px; text-align: left; border-radius: 4px; color: var(--link); background: #eceefc; }
+#chosen button::after { content: "\00d7"; font-size: 14px; line-height: 1; }
+#chosen button:hover { background: #dfe2fa; }
 .list li a { display: block; padding: 12px 20px; border-bottom: 1px solid var(--rule); }
 .list li a:hover { background: #f7f8fb; }
 .list li a[aria-current] { background: #eceefc; }
@@ -123,4 +128,6 @@ a.node:hover { border-color: var(--link); color: var(--link); }
   .job tr { padding: 10px 0; border-top: 1px solid var(--rule); }
   .job td { padding: 3px 0; border: 0; }
   #filters input { width: 100%; }
+  .facets summary { padding: 10px 0; margin-top: 0; }
+  #chosen button { min-height: 36px; }
 }

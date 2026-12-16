@@ -9,13 +9,16 @@
 <div class="panes">
   <nav class="list" aria-label="{{t "nav.workflows"}}">
     {{if .Items}}<div class="find"><input id="q" type="search" autocomplete="off" aria-label="{{t "filter.search"}}" placeholder="{{t "filter.search"}}">
-      <div class="facets">{{range .Facets}}
-        <label>{{.Text}}<select name="{{.Name}}"><option value="">{{t "filter.all"}}</option>{{range .Options}}<option value="{{.Value}}">{{.Text}} ({{.Count}})</option>{{end}}</select></label>{{end}}
-      </div>
+      <details class="facets">
+        <summary>{{t "filter.open"}}</summary>
+        {{range .Facets}}<label><span>{{.Text}}</span><select name="{{.Name}}"><option value="">{{t "filter.all"}}</option>{{range .Options}}<option value="{{.Value}}" data-text="{{.Text}}">{{.Text}} ({{.Count}})</option>{{end}}</select></label>
+        {{end}}
+      </details>
+      <div id="chosen" data-clear="{{t "filter.clear"}}"></div>
     </div>{{end}}
     <ul>
       {{range .Items}}
-      <li data-search="{{.Search}}" data-trigger="{{.Triggers}}" data-label="{{.Labels}}"><a href="{{$.Root}}rule/{{.Key}}.html"{{if .Current}} aria-current="{{if $.Home}}true{{else}}page{{end}}"{{end}}><b>{{.Name}}</b><span>{{.Starts}}</span></a></li>
+      <li data-search="{{.Search}}" data-facets="{{.Facets}}"><a href="{{$.Root}}rule/{{.Key}}.html"{{if .Current}} aria-current="{{if $.Home}}true{{else}}page{{end}}"{{end}}><b>{{.Name}}</b><span>{{.Starts}}</span></a></li>
       {{end}}
     </ul>
     <p id="none" class="none"{{if .Items}} hidden{{end}}>{{t "filter.none"}}</p>

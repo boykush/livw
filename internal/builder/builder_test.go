@@ -111,6 +111,7 @@ func TestPictureOfOneWorkflow(t *testing.T) {
 		"document-features": {
 			"before close-silent-issues > state issues.closed yes",
 			"job document > state issues.opened yes",
+			"job document > state issues.typed:Task yes",
 			"state issues.closed > job document yes",
 			"state issues.opened > next triage-new-issues no",
 		},
@@ -131,6 +132,29 @@ func TestPictureOfOneWorkflow(t *testing.T) {
 		if got := lines(key); !slices.Equal(got, want) {
 			t.Errorf("%s:\n%s", key, strings.Join(got, "\n"))
 		}
+	}
+}
+
+func TestFacetsAreWhatTheWorkflowsTouch(t *testing.T) {
+	r := &renderer{cfg: config.Config{Lang: "en"}, graph: example(t, "en")}
+	f, err := r.frame("", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	var names []string
+	for _, x := range f.Facets {
+		names = append(names, x.Name)
+		for _, o := range x.Options {
+			got[x.Name] = append(got[x.Name], o.Value)
+		}
+	}
+	// No example sets a milestone, an assignee or a project.
+	if want := []string{"trigger", "action", "label", "type"}; !slices.Equal(names, want) {
+		t.Errorf("offers %v, want %v", names, want)
+	}
+	if !slices.Contains(got["trigger"], "schedule") || !slices.Contains(got["label"], "needs-info") || !slices.Equal(got["type"], []string{"Task"}) {
+		t.Errorf("got %v", got)
 	}
 }
 
@@ -155,10 +179,6 @@ func TestBuild(t *testing.T) {
 		html, err := os.ReadFile(filepath.Join(out, page))
 		if err != nil {
 			t.Fatal(err)
-		}
-		// html/template rewrites the value of an attribute it takes for a script.
-		if page != "map.html" && !strings.Contains(string(html), `data-trigger="issues.*"`) {
-			t.Errorf("%s does not say what starts the workflow", page)
 		}
 		if strings.Contains(string(html), "</script><b>") {
 			t.Errorf("%s carries a workflow's name as markup", page)

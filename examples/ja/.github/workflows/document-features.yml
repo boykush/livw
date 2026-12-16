@@ -19,9 +19,10 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
-            // livw[gh api -X POST repos/{owner}/{repo}/issues -f labels[]=docs]: 内容は確定済みでトリアージ不要。GITHUB_TOKEN で後続を起動しない。
+            // livw[gh api -X POST repos/{owner}/{repo}/issues -f labels[]=docs -f type=Task]: 内容は確定済みでトリアージ不要。GITHUB_TOKEN で後続を起動しない。
             await github.rest.issues.create({
               ...context.repo,
               title: `Docs: ${context.payload.issue.title}`,
               labels: ['docs'],
+              type: 'Task',
             });
