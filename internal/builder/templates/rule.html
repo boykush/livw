@@ -35,7 +35,7 @@
     </section>
     {{range .Jobs}}
     <section id="{{.ID}}" class="job">
-      <header><h2>{{.Name}}</h2>{{with .If}}<code class="cond">{{.}}</code>{{end}}</header>
+      <header><h2>{{.Name}}</h2>{{with .If}}{{template "cond" .}}{{end}}</header>
       {{if .Actions}}
       <table>
         <thead><tr><th scope="col">{{t "job.action"}}</th><th scope="col">{{t "job.purpose"}}</th><th scope="col">{{t "job.command"}}</th></tr></thead>
@@ -44,7 +44,7 @@
           <tr>
             <td><div class="pills">{{range .Does}}{{template "doing" .}}{{end}}</div></td>
             <td>{{with .Purpose}}{{.}}{{else}}{{if .Unsaid}}<span class="quiet">{{t "rule.unsaid"}}</span>{{end}}{{end}}
-              {{with .If}}<code class="cond">{{.}}</code>{{end}}
+              {{with .If}}{{template "cond" .}}{{end}}
               {{with .Stops}}<p class="stops">{{t "map.stops"}}{{range .}}<br>{{.}}{{end}}</p>{{end}}
               {{with .Unsure}}<p class="quiet">{{t "map.unknown"}}{{range .}}<br>{{.}}{{end}}</p>{{end}}</td>
             <td>{{if .Href}}<a class="call" href="{{.Href}}">{{.Raw}}</a>{{else}}<code class="call">{{.Raw}}</code>{{end}}</td>

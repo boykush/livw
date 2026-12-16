@@ -287,17 +287,19 @@ func (r *renderer) doing(e catalog.Effect) doing {
 }
 
 type actionView struct {
-	If, Purpose, Raw, Href string
-	Unread, Unsaid         bool
-	Does                   []doing
+	If                 *condition
+	Purpose, Raw, Href string
+	Unread, Unsaid     bool
+	Does               []doing
 	// Stops are the workflows its token keeps from starting, and Unsure those
 	// it may or may not start.
 	Stops, Unsure []string
 }
 
 type jobView struct {
-	ID, Name, If string
-	Actions      []actionView
+	ID, Name string
+	If       *condition
+	Actions  []actionView
 }
 
 type ruleView struct {
@@ -315,10 +317,10 @@ func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
 	}
 	v := ruleView{frame: around, Key: w.Key, Name: w.Name, Purpose: w.Purpose, File: filepath.Base(w.File), Href: r.source.file(w.File)}
 	for _, j := range w.Jobs {
-		jv := jobView{ID: j.ID, Name: j.Name, If: j.If}
+		jv := jobView{ID: j.ID, Name: j.Name, If: r.condition(j.If)}
 		for _, s := range j.Steps {
 			for _, a := range s.Actions {
-				av := actionView{If: s.If, Purpose: a.Purpose, Raw: a.Raw, Unread: a.Unread, Unsaid: a.Writes() && a.Purpose == "", Does: r.does(a)}
+				av := actionView{If: r.condition(s.If), Purpose: a.Purpose, Raw: a.Raw, Unread: a.Unread, Unsaid: a.Writes() && a.Purpose == "", Does: r.does(a)}
 				if v.Href != "" {
 					av.Href = v.Href + "#L" + strconv.Itoa(a.Line)
 				}
