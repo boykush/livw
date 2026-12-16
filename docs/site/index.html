@@ -41,7 +41,7 @@ jobs:
     <section><h2>Comments only say why</h2><p>livw reads what a script does from its <code>gh issue</code> and <code>gh api</code> calls. Nobody copies that into a comment, so the two cannot disagree. A call livw cannot read is shown as one, never guessed at.</p></section>
     <section><h2>Search workflows, find rules</h2><p>Look for a label, a command or a reason. The rules that match stay, and so do the lines between them.</p></section>
     <section><h2>Follow one kind of issue from open to close</h2><p>Choose bug, and only what can happen to a bug is left. livw works that out from each workflow's <code>if:</code>.</p></section>
-    <section><h2>See where the chain breaks</h2><p>What a workflow does with GITHUB_TOKEN starts no other workflow. livw draws those links as broken.</p></section>
+    <section><h2>See what leads to what</h2><p>Whether an operation starts the next workflow depends on the token it runs with. With a GitHub App token it does, and with GITHUB_TOKEN it does not. livw draws the two differently.</p></section>
   </div>
 
   <section class="start">
