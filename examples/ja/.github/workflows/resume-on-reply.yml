@@ -1,0 +1,32 @@
+# 報告した人が返事をしたら、誰かが気づくのを待たずに列へ戻す。
+name: 返事が来たら再開する
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  resume:
+    name: 報告者が返事をした
+    if: >-
+      !github.event.issue.pull_request &&
+      contains(github.event.issue.labels.*.name, 'needs-info') &&
+      github.event.comment.user.login == github.event.issue.user.login
+    runs-on: ubuntu-latest
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: 列に戻す
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          # livw: gh issue edit --add-label ready --remove-label needs-info
+          # 待ちが終わったので、誰でも着手してよい。
+          gh issue edit "$NUMBER" --add-label ready --remove-label needs-info

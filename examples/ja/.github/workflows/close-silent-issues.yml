@@ -1,0 +1,34 @@
+# 手の打てない Issue は溜めない。2週間返事がなければ閉じる。
+name: 返事のない Issue は閉じる
+on:
+  schedule:
+    - cron: "0 0 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  close:
+    name: 2週間返事がない
+    runs-on: ubuntu-latest
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: 閉じる
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          since=$(date -d '14 days ago' +%F)
+          # livw: gh issue list --label needs-info
+          # 報告者の返事を待っていて、2週間動きのないものだけを選ぶ。
+          gh issue list --label needs-info --search "updated:<$since" --json number --jq '.[].number' |
+            while read -r number; do
+              # livw: gh issue close --reason "not planned"
+              # 開いている一覧を、着手できるものだけに保つ。
+              gh issue close "$number" --reason "not planned"
+            done

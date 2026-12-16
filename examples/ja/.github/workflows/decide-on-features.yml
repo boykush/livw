@@ -1,0 +1,29 @@
+# 機能は、やると決めてから作る。人が承認するまでバックログには入れない。
+name: 機能は作る前に決める
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  ask:
+    name: 判断を求める
+    if: github.event.label.name == 'triage' && contains(github.event.issue.labels.*.name, 'feature')
+    runs-on: ubuntu-latest
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: 止めておく
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          # livw: gh issue edit --add-label needs-decision --remove-label triage
+          # 週次の見直しの議題に載せる。
+          gh issue edit "$NUMBER" --add-label needs-decision --remove-label triage

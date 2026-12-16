@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="{{t "lang.code"}}">
+<head>
+{{template "head"}}
+<title>{{.Name}} - {{.Title}} - livw</title>
+<link rel="stylesheet" href="../livw.css">
+</head>
+<body class="bg-gray-50 text-gray-800 min-h-screen">
+<header class="bg-white border-b border-gray-200">
+  <div class="max-w-[88rem] mx-auto px-5 sm:px-8 pt-5 pb-6">
+    <p class="text-sm"><a class="underline text-gray-600" href="../index.html">{{t "nav.back"}}</a></p>
+    <h1 class="text-2xl font-bold text-gray-900 mt-3">{{.Name}}</h1>
+    {{with .Purpose}}<p class="text-gray-700 mt-2 max-w-3xl">{{.}}</p>{{end}}
+    <p class="text-xs text-gray-500 mt-3">{{t "rule.file"}}: {{if .Href}}<a class="font-mono underline" href="{{.Href}}">{{.File}}</a>{{else}}<span class="font-mono">{{.File}}</span>{{end}}</p>
+  </div>
+</header>
+
+<main class="max-w-[88rem] mx-auto px-5 sm:px-8 py-7 flow">
+  <section>
+    <h2>{{t "rule.starts"}}</h2>
+    <div class="space-y-3">
+    {{range .Triggers}}
+      <div class="box">
+        {{template "start" .}}
+        <code class="block text-xs text-gray-500 mt-2">{{.Code}}</code>
+        {{range .Crons}}<code class="block text-xs text-gray-500 mt-1">cron: {{.}}</code>{{end}}
+        {{if .Before}}<p class="text-xs text-gray-500 mt-3">{{t "rule.from"}}</p>
+        <ul class="text-sm">{{range .Before}}<li><a class="underline" href="{{.Href}}">{{.Name}}</a></li>{{end}}</ul>
+        {{else if .People}}<p class="text-xs text-gray-600 mt-3 flex items-center gap-1.5"><span class="person"></span>{{t "rule.people"}}</p>{{end}}
+      </div>
+    {{end}}
+    </div>
+    {{if .From}}<h2 class="mt-6">{{t "rule.while"}}</h2>
+    <div class="flex flex-wrap gap-1.5">{{range .From}}{{template "start" .}}{{end}}</div>{{end}}
+  </section>
+
+  <section class="min-w-0">
+    <div class="pair heads"><h2>{{t "rule.does"}}</h2><h2 class="after">{{t "rule.next"}}</h2></div>
+    <div class="space-y-6">
+    {{range .Jobs}}
+      <div>
+        <p class="text-sm font-semibold text-gray-700 mb-2">{{.Name}}</p>
+        {{with .If}}<p class="cond">{{t "rule.if"}} <code>{{.}}</code></p>{{end}}
+        {{range .Actions}}
+        <div class="pair">
+          <div class="box">
+            <div class="space-y-1 font-medium">{{range .Does}}{{template "doing" .}}{{end}}</div>
+            {{with .Purpose}}<p class="text-sm text-gray-700 mt-2">{{.}}</p>{{end}}
+            {{with .If}}<p class="cond mt-3">{{t "rule.if"}} <code>{{.}}</code></p>{{end}}
+            <p class="call">{{if .Href}}<a href="{{.Href}}">{{.Raw}}</a>{{else}}{{.Raw}}{{end}}</p>
+          </div>
+          <div class="after">
+          {{range .Next}}
+            <div class="next {{if .Links}}{{.Starts}}{{end}}">
+              {{template "start" .}}
+              {{if .Links}}
+              <ul class="text-sm mt-1.5">{{range .Links}}<li><a class="underline" href="{{.Href}}">{{.Name}}</a></li>{{end}}</ul>
+              {{if eq .Starts "no"}}<p class="text-xs mt-1 text-red-800">{{t "rule.stops"}}</p>{{end}}
+              {{if eq .Starts "unknown"}}<p class="text-xs mt-1 text-gray-600">{{t "rule.unknown"}}</p>{{end}}
+              {{end}}
+              {{if .Waits}}<p class="text-xs text-gray-500 mt-1.5">{{t "rule.waits"}}</p>
+              <ul class="text-sm">{{range .Waits}}<li><a class="underline" href="{{.Href}}">{{.Name}}</a></li>{{end}}</ul>
+              {{else if not .Links}}<p class="text-xs text-gray-500 mt-1.5">{{t "rule.end"}}</p>{{end}}
+            </div>
+          {{end}}
+          </div>
+        </div>
+        {{else}}<p class="text-sm text-gray-500">{{t "rule.nothing"}}</p>{{end}}
+      </div>
+    {{end}}
+    </div>
+  </section>
+</main>
+{{template "foot"}}
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>livw - Living Workflow</title>
+<meta name="description" content="livw reads GitHub Actions workflows and draws them as the rules a team works by.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <span><b>livw</b></span>
+  <nav><a href="demo/index.html">Demo</a><a href="ja/index.html" lang="ja" hreflang="ja">日本語</a></nav>
+</div></header>
+<main class="wrap">
+  <h1>Your workflows already are the team's rules. Read them as rules.</h1>
+  <p class="lead">livw builds a site from .github/workflows. Each workflow is one rule: what starts it, what it does to the issue, and why.</p>
+  <a class="btn" href="demo/index.html">Open the demo</a>
+
+  <div class="specimen">
+<pre><b># Nobody starts on an issue that has not been read.</b>
+name: Triage every new issue
+on:
+  issues:
+    types: [opened, reopened]
+jobs:
+  triage:
+    steps:
+      - run: |
+          <b># livw: gh issue edit --add-label triage</b>
+          <b># Marks the issue as waiting to be read.</b>
+          gh issue edit "$NUMBER" --add-label triage</pre>
+    <div class="drawn">
+      <span class="state new"><b>Opened</b></span><span class="down"></span>
+      <div class="box"><b>Triage every new issue</b><p>Nobody starts on an issue that has not been read.</p><div>Add a label <code>triage</code></div></div><span class="down"></span>
+      <span class="state"><b>triage</b>Labeled</span>
+    </div>
+  </div>
+
+  <div class="points">
+    <section><h2>One comment names the operation</h2><p>Write the gh, REST or GraphQL call a script makes after <code>livw:</code>, and the reason on the lines below. livw knows each operation by type, so a call it does not know stops the build instead of quietly going missing.</p></section>
+    <section><h2>Search workflows, find rules</h2><p>Look for a label, a command or a reason. The rules that match stay, and so do the lines between them.</p></section>
+    <section><h2>Follow one kind of issue from open to close</h2><p>Choose bug, and only what can happen to a bug is left. livw works that out from each workflow's <code>if:</code>.</p></section>
+    <section><h2>See where the chain breaks</h2><p>What a workflow does with GITHUB_TOKEN starts no other workflow. livw draws those links as broken.</p></section>
+  </div>
+
+  <section class="start">
+    <h2>Try it on your repository</h2>
+    <p>livw is a prototype, and follows issues and their comments for now. serve shows the site and reloads it as you edit, and check compares the comments with the scripts.</p>
+    <pre>livw serve -C path/to/repository
+livw check -C path/to/repository</pre>
+  </section>
+</main>
+</body>
+</html>

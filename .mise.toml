@@ -1,0 +1,47 @@
+[tools]
+go = "1.27.5"
+golangci-lint = "2.15.0"
+
+[tasks.fmt]
+description = "Check gofmt formatting"
+run = '''
+files=$(gofmt -s -l $(git ls-files '*.go'))
+if [ -n "$files" ]; then
+  echo "Needs formatting (run: gofmt -s -w .):"
+  echo "$files"
+  exit 1
+fi
+'''
+
+[tasks.vet]
+description = "Run go vet"
+run = "go vet ./..."
+
+[tasks.lint]
+description = "Run golangci-lint"
+run = "golangci-lint run"
+
+[tasks.tidy]
+description = "Check go.mod/go.sum are tidy (run: go mod tidy)"
+run = "go mod tidy -diff"
+
+[tasks.build]
+description = "Build all packages"
+run = "go build ./..."
+
+[tasks.test]
+description = "Run tests with the race detector"
+run = "go test -race ./..."
+
+[tasks.check]
+description = "Run all CI checks"
+depends = ["fmt", "vet", "lint", "tidy", "build", "test"]
+
+[tasks.site]
+description = "Assemble the Pages site: the landing page, and the demo in both languages"
+run = '''
+rm -rf _site && mkdir -p _site
+cp -r docs/site/. _site/
+go run . build -C examples/en -o "$PWD/_site/demo"
+go run . build -C examples/ja -o "$PWD/_site/ja/demo"
+'''

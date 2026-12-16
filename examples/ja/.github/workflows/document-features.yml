@@ -1,0 +1,28 @@
+# 使い方が読めるようになって初めて、機能は完成する。閉じたら文書化の Issue を作る。
+name: 出した機能は文書にする
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  document:
+    name: 続きの Issue を作る
+    if: contains(github.event.issue.labels.*.name, 'feature') && github.event.issue.state_reason == 'completed'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: 文書化の Issue を作る
+        uses: actions/github-script@v8
+        with:
+          script: |
+            // livw: gh api -X POST repos/{owner}/{repo}/issues -f labels[]=docs
+            // 内容は分かっているのでトリアージは通さない。そのためにあえて GITHUB_TOKEN を使う。
+            await github.rest.issues.create({
+              ...context.repo,
+              title: `Docs: ${context.payload.issue.title}`,
+              labels: ['docs'],
+            });

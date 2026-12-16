@@ -1,0 +1,66 @@
+# A bug is worked on only once someone else can see it happen. A report without steps goes back to the person who wrote it.
+name: Ask for steps to reproduce a bug
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  ask:
+    name: No steps in the report
+    if: >-
+      github.event.label.name == 'triage' &&
+      contains(github.event.issue.labels.*.name, 'bug') &&
+      !contains(github.event.issue.body, 'Steps to reproduce')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          # livw: gh issue comment
+          # Says what is missing, so the reporter need not guess.
+          gh issue comment "$NUMBER" --body "Could you add the steps that lead to this?"
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: Wait for the reporter
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          # livw: gh issue edit --add-label needs-info --remove-label triage
+          # Takes it off the team's plate until the reporter answers.
+          gh issue edit "$NUMBER" --add-label needs-info --remove-label triage
+
+  accept:
+    name: Steps are there
+    if: >-
+      github.event.label.name == 'triage' &&
+      contains(github.event.issue.labels.*.name, 'bug') &&
+      contains(github.event.issue.body, 'Steps to reproduce')
+    runs-on: ubuntu-latest
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: Make it ready
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          # livw: gh issue edit --add-label ready --remove-label triage
+          # A bug that can be reproduced needs no further decision.
+          gh issue edit "$NUMBER" --add-label ready --remove-label triage

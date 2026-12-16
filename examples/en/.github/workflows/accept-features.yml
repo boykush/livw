@@ -1,0 +1,29 @@
+# Once a person labels a feature accepted, it joins the same line as the bugs.
+name: Line up accepted features
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  accept:
+    name: Accepted
+    if: github.event.label.name == 'accepted' && contains(github.event.issue.labels.*.name, 'feature')
+    runs-on: ubuntu-latest
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: Make it ready
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          # livw: gh issue edit --add-label ready --remove-label needs-decision
+          # From here on a feature is treated like any other work.
+          gh issue edit "$NUMBER" --add-label ready --remove-label needs-decision

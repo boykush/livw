@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "livw", "runtimeExecutable": "mise", "runtimeArgs": ["x", "--", "go", "run", ".", "serve", "-C", "examples/ja"], "port": 3000 }
+  ]
+}

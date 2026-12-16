@@ -1,0 +1,29 @@
+# We say yes to a feature on purpose. A request stays out of the backlog until a person has accepted it.
+name: Decide before building a feature
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  ask:
+    name: Ask for a decision
+    if: github.event.label.name == 'triage' && contains(github.event.issue.labels.*.name, 'feature')
+    runs-on: ubuntu-latest
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: Hold
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          # livw: gh issue edit --add-label needs-decision --remove-label triage
+          # Lists it on the agenda of the weekly review.
+          gh issue edit "$NUMBER" --add-label needs-decision --remove-label triage

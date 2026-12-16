@@ -1,0 +1,9 @@
+{{define "head"}}<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.tailwindcss.com"></script>{{end}}
+
+{{define "start"}}<span class="pill tone-{{.Tone}}" title="{{.Code}}">{{.Text}}{{with .Arg}} <code>{{.}}</code>{{end}}</span>{{end}}
+
+{{define "doing"}}<span class="does tone-{{.Tone}}"><i></i><span>{{.Text}}{{with .Arg}} <code>{{.}}</code>{{end}}</span></span>{{end}}
+
+{{define "foot"}}<footer class="max-w-[88rem] mx-auto px-5 sm:px-8 py-8 text-xs text-gray-500">{{t "site.made"}}</footer>{{end}}

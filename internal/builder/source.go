@@ -1,0 +1,40 @@
+package builder
+
+import (
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+)
+
+// source is where a workflow file can be read on GitHub. Zero when the
+// repository's remote does not say, and then the site links to no file.
+type source struct{ Repo, base string }
+
+var remote = regexp.MustCompile(`github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$`)
+
+func sourceOf(root string) source {
+	git := func(args ...string) string {
+		out, err := exec.Command("git", append([]string{"-C", root}, args...)...).Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	repo := os.Getenv("GITHUB_REPOSITORY")
+	if m := remote.FindStringSubmatch(git("remote", "get-url", "origin")); repo == "" && m != nil {
+		repo = m[1]
+	}
+	rev := git("rev-parse", "HEAD")
+	if repo == "" || rev == "" {
+		return source{}
+	}
+	return source{repo, "https://github.com/" + repo + "/blob/" + rev + "/" + git("rev-parse", "--show-prefix")}
+}
+
+func (s source) file(path string) string {
+	if s.base == "" {
+		return ""
+	}
+	return s.base + path
+}

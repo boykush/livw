@@ -1,0 +1,28 @@
+# A feature is finished when people can read how to use it, so closing one opens the issue to document it.
+name: Document every feature we ship
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  document:
+    name: Open the follow-up
+    if: contains(github.event.issue.labels.*.name, 'feature') && github.event.issue.state_reason == 'completed'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Create the docs issue
+        uses: actions/github-script@v8
+        with:
+          script: |
+            // livw: gh api -X POST repos/{owner}/{repo}/issues -f labels[]=docs
+            // Uses GITHUB_TOKEN on purpose: the follow-up is already understood, so it skips triage.
+            await github.rest.issues.create({
+              ...context.repo,
+              title: `Docs: ${context.payload.issue.title}`,
+              labels: ['docs'],
+            });

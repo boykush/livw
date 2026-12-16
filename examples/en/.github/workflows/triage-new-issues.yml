@@ -1,0 +1,28 @@
+# Nobody starts on an issue that has not been read. Everything new, and everything that comes back, waits in triage first.
+name: Triage every new issue
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  triage:
+    name: Put in triage
+    runs-on: ubuntu-latest
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: Label
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          # livw: gh issue edit --add-label triage
+          # Marks the issue as waiting to be read.
+          gh issue edit "$NUMBER" --add-label triage

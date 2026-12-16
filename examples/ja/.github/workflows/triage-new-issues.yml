@@ -1,0 +1,28 @@
+# 読んでいない Issue には着手しない。新しく来たものも戻ってきたものも、まずトリアージ待ちに置く。
+name: 新しい Issue はトリアージから始める
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  triage:
+    name: トリアージ待ちに置く
+    runs-on: ubuntu-latest
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: ラベルを付ける
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          # livw: gh issue edit --add-label triage
+          # まだ誰も読んでいないことを示す。
+          gh issue edit "$NUMBER" --add-label triage

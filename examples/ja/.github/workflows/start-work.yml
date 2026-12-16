@@ -1,0 +1,34 @@
+# 担当者になることが着手の合図。別のボードを更新する必要はない。
+name: 担当者が付いたら着手とみなす
+on:
+  issues:
+    types: [assigned]
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    name: 着手する
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: 進行中にする
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          # livw: gh issue edit --add-label in-progress --remove-label ready
+          # 誰が何をしているかを見えるようにする。
+          gh issue edit "$NUMBER" --add-label in-progress --remove-label ready
+
+          # livw: gh issue develop
+          # ブランチ名の付け方をそろえる。
+          gh issue develop "$NUMBER"
