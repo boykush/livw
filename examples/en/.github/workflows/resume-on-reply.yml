@@ -1,5 +1,5 @@
-# An answer from the reporter puts the issue back in line, without anyone having to notice it.
-name: Pick an issue back up when the reporter replies
+# Nobody has to notice a reply.
+name: Resume on reply
 on:
   issue_comment:
     types: [created]
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   resume:
-    name: The reporter answered
+    name: Reporter replied
     if: >-
       !github.event.issue.pull_request &&
       contains(github.event.issue.labels.*.name, 'needs-info') &&
@@ -21,7 +21,7 @@ jobs:
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-      - name: Back in line
+      - name: Make it ready
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}

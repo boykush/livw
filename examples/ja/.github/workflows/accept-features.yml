@@ -1,5 +1,5 @@
-# 人が accepted を付けた機能は、バグと同じ列に並ぶ。
-name: 承認した機能を列に加える
+# 採用後はバグと同列に扱う。
+name: 採用機能の着手待ち
 on:
   issues:
     types: [labeled]
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   accept:
-    name: 承認された
+    name: 採用済み
     if: github.event.label.name == 'accepted' && contains(github.event.issue.labels.*.name, 'feature')
     runs-on: ubuntu-latest
     steps:
@@ -18,11 +18,11 @@ jobs:
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-      - name: 着手できる状態にする
+      - name: 着手待ち
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: ここから先は、ほかの仕事と同じ扱いにする。
+          # livw: 着手対象を ready に一本化する。
           gh issue edit "$NUMBER" --add-label ready --remove-label needs-decision

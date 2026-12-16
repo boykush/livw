@@ -1,5 +1,5 @@
-# バグは、ほかの人が再現できるようになってから直す。手順のない報告は書いた人に戻す。
-name: バグには再現手順を求める
+# 再現できないバグは報告者に戻す。
+name: バグ報告の再現確認
 on:
   issues:
     types: [labeled]
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   ask:
-    name: 手順が書かれていない
+    name: 再現手順なし
     if: >-
       github.event.label.name == 'triage' &&
       contains(github.event.issue.labels.*.name, 'bug') &&
@@ -18,30 +18,30 @@ jobs:
     permissions:
       issues: write
     steps:
-      - name: お願いする
+      - name: 再現手順の依頼
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: 何が足りないかを、書いた人が迷わないように伝える。
+          # livw: 不足している項目を伝える。
           gh issue comment "$NUMBER" --body "再現する手順を教えてください。"
       - id: app-token
         uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-      - name: 返事を待つ
+      - name: 返信待ち
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: 返事が来るまで、チームの手持ちから外す。
+          # livw: 返信まで着手対象から外す。
           gh issue edit "$NUMBER" --add-label needs-info --remove-label triage
 
   accept:
-    name: 手順が書かれている
+    name: 再現手順あり
     if: >-
       github.event.label.name == 'triage' &&
       contains(github.event.issue.labels.*.name, 'bug') &&
@@ -53,11 +53,11 @@ jobs:
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-      - name: 着手できる状態にする
+      - name: 着手待ち
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: 再現できるバグに、これ以上の判断は要らない。
+          # livw: 再現済みのバグに追加の判断は不要。
           gh issue edit "$NUMBER" --add-label ready --remove-label triage

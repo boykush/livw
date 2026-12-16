@@ -1,49 +1,65 @@
 <!DOCTYPE html>
 <html lang="{{t "lang.code"}}">
 <head>
-{{template "head"}}
-<title>{{.Name}} - {{.Title}} - livw</title>
-<link rel="stylesheet" href="../livw.css">
+{{template "head" .}}
+<title>{{if .Home}}{{t "nav.workflows"}}{{else}}{{.Name}}{{end}} - {{with .Title}}{{.}} - {{end}}livw</title>
 </head>
-<body class="bg-gray-50 text-gray-800 min-h-screen">
-<header class="bg-white border-b border-gray-200">
-  <div class="max-w-[74rem] mx-auto px-5 sm:px-8 pt-5 pb-6">
-    <p class="text-sm"><a class="underline text-gray-600" href="../index.html">{{t "nav.back"}}</a></p>
-    <h1 class="text-2xl font-bold text-gray-900 mt-3">{{.Name}}</h1>
-    {{with .Purpose}}<p class="text-gray-700 mt-2 max-w-3xl">{{.}}</p>{{end}}
-    <p class="text-xs text-gray-500 mt-3">{{t "rule.file"}}: {{if .Href}}<a class="font-mono underline" href="{{.Href}}">{{.File}}</a>{{else}}<span class="font-mono">{{.File}}</span>{{end}}</p>
-  </div>
-</header>
-
-<main class="max-w-[74rem] mx-auto px-5 sm:px-8 py-7">
-  {{template "map"}}
-  <p class="text-sm mt-4"><a class="underline text-gray-700" href="../map.html?around=r+{{.Key}}">{{t "rule.map"}}</a></p>
-
-  <section class="mt-10">
-    <h2 class="text-base font-semibold text-gray-900">{{t "rules.does"}}</h2>
-    {{range .Jobs}}
-    <div id="{{.ID}}" class="job">
-      <h3 class="font-semibold text-gray-900">{{.Name}}</h3>
-      {{with .If}}<p class="cond mt-1">{{t "rule.if"}} <code>{{.}}</code></p>{{end}}
-      {{range .Actions}}
-      <div class="action">
-        <div class="space-y-1 font-medium text-sm">{{range .Does}}{{template "doing" .}}{{end}}</div>
-        <div class="min-w-0">
-          {{with .Purpose}}<p class="text-sm text-gray-800">{{.}}</p>{{end}}
-          {{if .Unread}}<p class="text-sm text-gray-600">{{t "rule.unread"}}</p>{{else if .Unsaid}}<p class="text-sm text-gray-500">{{t "rule.why"}}</p>{{end}}
-          {{with .If}}<p class="cond mt-2">{{t "rule.if"}} <code>{{.}}</code></p>{{end}}
-          <p class="call">{{if .Href}}<a href="{{.Href}}">{{.Raw}}</a>{{else}}{{.Raw}}{{end}}</p>
-          {{if .Stops}}<p class="text-xs mt-2 text-red-800">{{range .Stops}}<b class="block">{{.}}</b>{{end}}{{t "rule.stops"}}</p>{{end}}
-          {{if .Unsure}}<p class="text-xs mt-2 text-gray-600">{{range .Unsure}}<b class="block">{{.}}</b>{{end}}{{t "rule.unknown"}}</p>{{end}}
-        </div>
-      </div>
-      {{else}}<p class="text-sm text-gray-500 mt-2">{{t "rule.nothing"}}</p>{{end}}
+<body{{if .Home}} class="home"{{end}}>
+{{template "top" .}}
+<div class="panes">
+  <nav class="list" aria-label="{{t "nav.workflows"}}">
+    {{if .Items}}<div class="find"><input id="q" type="search" autocomplete="off" aria-label="{{t "filter.search"}}" placeholder="{{t "filter.search"}}">
+      <details class="facets">
+        <summary>{{t "filter.open"}}</summary>
+        {{range .Facets}}<label><span>{{.Text}}</span><select name="{{.Name}}"><option value="">{{t "filter.all"}}</option>{{range .Options}}<option value="{{.Value}}" data-text="{{.Text}}">{{.Text}} ({{.Count}})</option>{{end}}</select></label>
+        {{end}}
+      </details>
+      <div id="chosen" data-clear="{{t "filter.clear"}}"></div>
+    </div>{{end}}
+    <ul>
+      {{range .Items}}
+      <li data-search="{{.Search}}" data-facets="{{.Facets}}"><a href="{{$.Root}}rule/{{.Key}}.html"{{if .Current}} aria-current="{{if $.Home}}true{{else}}page{{end}}"{{end}}><b>{{.Name}}</b><span>{{.Starts}}</span></a></li>
+      {{end}}
+    </ul>
+    <p id="none" class="none"{{if .Items}} hidden{{end}}>{{t "filter.none"}}</p>
+  </nav>
+  {{if .Key}}
+  <main>
+    <div class="title">
+      <h1>{{.Name}}</h1>
+      {{if .Href}}<a class="file" href="{{.Href}}">{{.File}}</a>{{else}}<span class="file">{{.File}}</span>{{end}}
+      {{with .Purpose}}<p>{{.}}</p>{{end}}
     </div>
+    <section class="picture" aria-label="{{t "nav.lifecycle"}}">
+      {{template "map" .}}
+    </section>
+    {{range .Jobs}}
+    <section id="{{.ID}}" class="job">
+      <header><h2>{{.Name}}</h2>{{with .If}}<code class="cond">{{.}}</code>{{end}}</header>
+      {{if .Actions}}
+      <table>
+        <thead><tr><th scope="col">{{t "job.action"}}</th><th scope="col">{{t "job.purpose"}}</th><th scope="col">{{t "job.command"}}</th></tr></thead>
+        <tbody>
+          {{range .Actions}}
+          <tr>
+            <td><div class="pills">{{range .Does}}{{template "doing" .}}{{end}}</div></td>
+            <td>{{with .Purpose}}{{.}}{{else}}{{if .Unsaid}}<span class="quiet">{{t "rule.unsaid"}}</span>{{end}}{{end}}
+              {{with .If}}<code class="cond">{{.}}</code>{{end}}
+              {{with .Stops}}<p class="stops">{{t "map.stops"}}{{range .}}<br>{{.}}{{end}}</p>{{end}}
+              {{with .Unsure}}<p class="quiet">{{t "map.unknown"}}{{range .}}<br>{{.}}{{end}}</p>{{end}}</td>
+            <td>{{if .Href}}<a class="call" href="{{.Href}}">{{.Raw}}</a>{{else}}<code class="call">{{.Raw}}</code>{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+      {{else}}<p class="quiet">{{t "rule.nothing"}}</p>{{end}}
+    </section>
     {{end}}
-  </section>
-</main>
-<footer class="max-w-[74rem] mx-auto px-5 sm:px-8 py-8 text-xs text-gray-500">{{t "site.made"}}</footer>
-<script>window.LIVW = {{.Data}};</script>
-<script src="../draw.js"></script>
+  </main>
+  {{end}}
+</div>
+{{if .Key}}<script>window.LIVW = {{.Data}};</script>
+<script src="{{.Root}}draw.js"></script>
+<script src="{{.Root}}list.js"></script>{{end}}
 </body>
 </html>

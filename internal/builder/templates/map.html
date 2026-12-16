@@ -1,41 +1,27 @@
 <!DOCTYPE html>
 <html lang="{{t "lang.code"}}">
 <head>
-{{template "head"}}
-<title>{{t "map.title"}} - {{.Title}} - livw</title>
-<link rel="stylesheet" href="livw.css">
+{{template "head" .}}
+<title>{{t "nav.lifecycle"}} - {{with .Title}}{{.}} - {{end}}livw</title>
 </head>
-<body class="bg-gray-50 text-gray-800 min-h-screen">
-<header class="bg-white border-b border-gray-200">
-  <div class="max-w-[88rem] mx-auto px-5 sm:px-8 pt-5 pb-6">
-    <p class="text-sm"><a class="underline text-gray-600" href="index.html">{{t "nav.back"}}</a></p>
-    <h1 class="text-2xl font-bold text-gray-900 mt-3">{{t "map.title"}}</h1>
-    <p class="text-sm text-gray-600 mt-1 max-w-3xl">{{t "map.help"}}</p>
-  </div>
-</header>
-
-<form id="filters" class="md:sticky top-0 z-30 bg-white border-b border-gray-200" role="search">
-  <div class="max-w-[88rem] mx-auto px-5 sm:px-8 py-3 flex flex-wrap items-center gap-x-5 gap-y-3">
-    <input name="q" type="search" autocomplete="off" aria-label="{{t "filter.search"}}" placeholder="{{t "filter.search"}} ({{t "filter.hint"}})"
-      class="field flex-1 min-w-[15rem]">
-    {{if .Kinds}}
-    <label class="text-xs text-gray-600 flex items-center gap-2">{{t "filter.kind"}}
-      <select name="kind" class="field"><option value="">{{t "filter.any"}}</option>{{range .Kinds}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
-    {{end}}
-    <label class="text-xs text-gray-600 flex items-center gap-2">{{t "filter.start"}}
-      <select name="on" class="field"><option value="">{{t "filter.all"}}</option>{{range .Starts}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
-    <label class="text-xs text-gray-600 flex items-center gap-2">{{t "filter.does"}}
-      <select name="does" class="field"><option value="">{{t "filter.all"}}</option>{{range .Does}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
-    <span id="around" hidden class="text-xs text-gray-700">{{t "filter.focus"}}: <b></b></span>
-    <button id="clear" type="button" hidden class="text-xs underline text-gray-700">{{t "filter.clear"}}</button>
-  </div>
-</form>
-
-<main class="max-w-[88rem] mx-auto px-5 sm:px-8 py-7">
-  <p id="none" hidden class="text-sm text-gray-600 py-10">{{t "filter.none"}}</p>
-  <section id="map-section">{{template "map"}}</section>
+<body>
+{{template "top" .}}
+<main class="lifecycle">
+  <h1 class="sr-only">{{t "nav.lifecycle"}}</h1>
+  <form id="filters" role="search">
+    <input name="q" type="search" autocomplete="off" aria-label="{{t "filter.search"}}" placeholder="{{t "filter.search"}}">
+    {{if .Kinds}}<label>{{t "filter.kind"}}
+      <select name="kind"><option value="">{{t "filter.all"}}</option>{{range .Kinds}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>{{end}}
+    <label>{{t "filter.start"}}
+      <select name="on"><option value="">{{t "filter.all"}}</option>{{range .Starts}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
+    <label>{{t "job.action"}}
+      <select name="does"><option value="">{{t "filter.all"}}</option>{{range .Does}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
+    <span id="around" hidden>{{t "filter.around"}} <b></b></span>
+    <button id="clear" type="button" hidden class="link">{{t "filter.clear"}}</button>
+  </form>
+  <p id="none" hidden class="none">{{t "filter.none"}}</p>
+  <section id="map-section" class="picture">{{template "map" .}}</section>
 </main>
-{{template "foot"}}
 <script>window.LIVW = {{.Data}};</script>
 <script src="draw.js"></script>
 <script src="map.js"></script>

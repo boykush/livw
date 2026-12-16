@@ -1,5 +1,5 @@
-# We say yes to a feature on purpose. A request stays out of the backlog until a person has accepted it.
-name: Decide before building a feature
+# No feature is built before it is accepted.
+name: Feature decision
 on:
   issues:
     types: [labeled]
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   ask:
-    name: Ask for a decision
+    name: Queue for a decision
     if: github.event.label.name == 'triage' && contains(github.event.issue.labels.*.name, 'feature')
     runs-on: ubuntu-latest
     steps:
@@ -24,5 +24,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: Lists it on the agenda of the weekly review.
+          # livw: Puts it on the weekly review agenda.
           gh issue edit "$NUMBER" --add-label needs-decision --remove-label triage

@@ -22,7 +22,7 @@
     function state(p) {
       var id = 'state ' + idOf(p), ev = events[p.event];
       return nodes[id] || (nodes[id] = {
-        id: id, type: 'state', title: p.arg || ev.text, small: p.arg ? ev.text : '', tone: ev.tone, code: p.event,
+        id: id, type: 'state', title: p.arg || ev.text, small: p.arg && p.event !== 'issues.labeled' ? ev.text : '', tone: ev.tone, code: p.event,
         people: /^issue/.test(p.event), pressed: around === id,
         press: function () { around = around === id ? '' : id; apply(); save(); }
       });

@@ -1,5 +1,5 @@
-# 手の打てない Issue は溜めない。2週間返事がなければ閉じる。
-name: 返事のない Issue は閉じる
+# 対応できない Issue を溜めない。
+name: 無応答 Issue のクローズ
 on:
   schedule:
     - cron: "0 0 * * 1-5"
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   close:
-    name: 2週間返事がない
+    name: 2週間無応答
     runs-on: ubuntu-latest
     steps:
       - id: app-token
@@ -18,15 +18,15 @@ jobs:
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-      - name: 閉じる
+      - name: クローズ
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           since=$(date -d '14 days ago' +%F)
-          # livw: 報告者の返事を待っていて、2週間動きのないものだけを選ぶ。
+          # livw: 報告者の返信待ちで、2週間更新のないものに限る。
           gh issue list --label needs-info --search "updated:<$since" --json number --jq '.[].number' |
             while read -r number; do
-              # livw: 開いている一覧を、着手できるものだけに保つ。
+              # livw: 未完了の一覧を対応可能なものに保つ。
               gh issue close "$number" --reason "not planned"
             done

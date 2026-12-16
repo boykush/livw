@@ -1,5 +1,5 @@
-# 報告した人が返事をしたら、誰かが気づくのを待たずに列へ戻す。
-name: 返事が来たら再開する
+# 返信に気づくのを人に頼らない。
+name: 返信による再開
 on:
   issue_comment:
     types: [created]
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   resume:
-    name: 報告者が返事をした
+    name: 報告者の返信
     if: >-
       !github.event.issue.pull_request &&
       contains(github.event.issue.labels.*.name, 'needs-info') &&
@@ -21,11 +21,11 @@ jobs:
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-      - name: 列に戻す
+      - name: 着手待ち
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: 待ちが終わったので、誰でも着手してよい。
+          # livw: 返信待ちの解消。誰でも着手できる。
           gh issue edit "$NUMBER" --add-label ready --remove-label needs-info

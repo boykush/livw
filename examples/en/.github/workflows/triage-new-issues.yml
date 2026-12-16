@@ -1,5 +1,5 @@
-# Nobody starts on an issue that has not been read. Everything new, and everything that comes back, waits in triage first.
-name: Triage every new issue
+# Nothing starts unread.
+name: Issue triage
 on:
   issues:
     types: [opened, reopened]
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   triage:
-    name: Put in triage
+    name: Queue for triage
     runs-on: ubuntu-latest
     steps:
       - id: app-token
@@ -23,5 +23,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: Marks the issue as waiting to be read.
+          # livw: Tells unread issues apart.
           gh issue edit "$NUMBER" --add-label triage
