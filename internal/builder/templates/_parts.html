@@ -15,7 +15,11 @@
 
 {{define "doing"}}<span class="pill tone-{{.Tone}}">{{.Text}}{{with .Arg}} <code>{{.}}</code>{{end}}</span>{{end}}
 
-{{define "cond"}}{{if .Groups}}<p class="cond" title="{{.Raw}}">{{range .Groups}}<span>{{range .}}<span class="{{.Kind}}"{{with .Path}} title="{{.}}"{{end}}>{{.Text}}</span> {{end}}</span> {{end}}</p>{{else}}<code class="cond">{{.Raw}}</code>{{end}}{{end}}
+{{define "cond"}}{{if .Clauses}}<div class="clauses" title="{{.Raw}}">
+{{- range .Clauses}}
+{{if .Join}}<span class="join">{{.Join}}</span>{{else}}<span class="clause">{{with .Before}}<span class="join">{{.}}</span>{{end}}<span class="test">{{range .Test}}<span class="{{.Kind}}"{{with .Path}} title="{{.}}"{{end}}>{{.Text}}</span>{{end}}</span>{{with .After}}<span class="join">{{.}}</span>{{end}}</span>{{end}}
+{{- end}}
+</div>{{else}}<code class="cond">{{.Raw}}</code>{{end}}{{end}}
 
 {{define "map"}}<div id="map"></div>
 <div class="under">

@@ -200,12 +200,33 @@ func TestConditionsHaveWords(t *testing.T) {
 		}
 		for _, src := range []string{
 			"a && !(b || c)", "a == 'x' && a != 'x'", "a < 1 && a <= 1 && a > 1 && a >= 1", "a && !b",
-			"contains(a, 'x') && !contains(a, 'x')", "startsWith(a, 'x') || endsWith(a, 'x')",
+			"contains(a, 'x') && !contains(a, 'x')", "startsWith(a, 'x') || endsWith(a, 'x')", "!startsWith(a, 'x') || !endsWith(a, 'x')",
 			`contains(fromJSON('["x"]'), a) && !contains(fromJSON('["x"]'), a)`, "always()",
 		} {
-			if c := r.condition(src); len(c.Groups) == 0 {
+			if c := r.condition(src); len(c.Clauses) == 0 {
 				t.Errorf("%s: %s has no words", lang, src)
 			}
+		}
+	}
+}
+
+func TestConditionsKeepTheirBrackets(t *testing.T) {
+	r := &renderer{cfg: config.Config{Lang: i18n.Japanese}}
+	for src, want := range map[string]string{
+		"a && (b || (c && d)) && e": "a and (b or (c and d)) and e",
+		"a && !(b || c)":            "a and not (b or c)",
+		"(a && b) || !c":            "(a and b) or c",
+	} {
+		var got []string
+		for _, c := range r.condition(src).Clauses {
+			if c.Join != "" {
+				got = append(got, c.Join)
+				continue
+			}
+			got = append(got, c.Before+c.Test[0].Text+c.After)
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("%s: got %s, want %s", src, s, want)
 		}
 	}
 }
