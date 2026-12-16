@@ -7,15 +7,22 @@ import (
 	"github.com/boykush/livw/internal/i18n"
 )
 
-// token is one piece of a condition on the page: a property, a value, or a
-// word between them. Code keeps what livw has no words for.
+// token is one segment of a test: a property, an operator or a value. Code
+// keeps what livw has no words for.
 type token struct{ Kind, Text, Path string }
 
-// condition is an `if:` as written, and the tests in it: each group of tokens
-// stays together on a line.
+// clause is a test in its segments, with the brackets that open before it and
+// close after it, or the word that joins its neighbours.
+type clause struct {
+	Join          string
+	Before, After string
+	Test          []token
+}
+
+// condition is an `if:` as written, and the clauses in it.
 type condition struct {
-	Raw    string
-	Groups [][]token
+	Raw     string
+	Clauses []clause
 }
 
 // names says what the paths an `if:` often looks at are. Any other path shows
@@ -50,7 +57,8 @@ var names = map[string]string{
 }
 
 // condition puts an `if:` into words. One livw cannot parse, such as a string
-// built from several expressions, has no groups and is shown as written.
+// built from several expressions, has no clauses and is shown as written. The
+// joining words and brackets stay those of a formula in every language.
 func (r *renderer) condition(src string) *condition {
 	if src == "" {
 		return nil
@@ -60,24 +68,32 @@ func (r *renderer) condition(src string) *condition {
 	if err != nil {
 		return c
 	}
-	word := func(op expr.Op) token { return token{Kind: "op", Text: i18n.T(r.cfg.Lang, "op."+string(op))} }
+	before := ""
 	for _, t := range e.Terms() {
+		var test []token
 		switch t.Op {
-		case expr.And, expr.Or, expr.Not:
-			w := word(t.Op)
-			w.Kind = "join"
-			c.Groups = append(c.Groups, []token{w})
-		case expr.Open, expr.Close:
-			c.Groups = append(c.Groups, []token{{Kind: "join", Text: string(t.Op)}})
+		case expr.And, expr.Or:
+			c.Clauses = append(c.Clauses, clause{Join: string(t.Op)})
+			continue
+		case expr.Not:
+			before += "not "
+			continue
+		case expr.Open:
+			before += "("
+			continue
+		case expr.Close:
+			c.Clauses[len(c.Clauses)-1].After += ")"
+			continue
 		case expr.Code:
-			c.Groups = append(c.Groups, []token{{Kind: "code", Text: t.Code}})
+			test = []token{{Kind: "code", Text: t.Code}}
 		default:
-			group := []token{r.operand(t.Left), word(t.Op)}
+			test = []token{r.operand(t.Left), {Kind: "op", Text: i18n.T(r.cfg.Lang, "op."+string(t.Op))}}
 			for _, o := range t.Right {
-				group = append(group, r.operand(o))
+				test = append(test, r.operand(o))
 			}
-			c.Groups = append(c.Groups, group)
 		}
+		c.Clauses = append(c.Clauses, clause{Before: before, Test: test})
+		before = ""
 	}
 	return c
 }

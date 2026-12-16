@@ -59,11 +59,15 @@ body select { background: #fff; border-color: #c5c9d3; }
 .job h2 { font-weight: 600; }
 .cond { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .job td .cond { display: block; margin-top: 4px; }
-p.cond { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; line-height: 20px; }
-p.cond > span { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 5px; min-width: 0; }
-.job td p.cond { display: flex; }
-.prop, .path { padding: 0 6px; border-radius: 4px; color: var(--text); background: #eef0f3; }
-.path, .value, .cond .code { font-family: var(--mono); }
+.clauses { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-size: 12px; line-height: 22px; }
+.job td .clauses { margin-top: 4px; }
+.clause { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.join { flex: none; font-family: var(--mono); font-weight: 500; white-space: pre; }
+.test { display: inline-flex; flex-wrap: wrap; min-width: 0; border: 1px solid #d3d6dd; border-radius: 6px; overflow: hidden; }
+.test > * { padding: 0 8px; margin-left: -1px; border-left: 1px solid #d3d6dd; overflow-wrap: anywhere; min-width: 0; }
+.test .op { color: var(--muted); }
+.prop, .path { background: #f3f4f6; }
+.path, .value, .test .code { font-family: var(--mono); }
 .value { font-weight: 500; color: #a03a12; }
 .job table { width: 100%; table-layout: fixed; text-align: left; }
 .job th { width: 28%; padding: 8px 16px 8px 0; font-size: 12px; font-weight: 500; color: var(--muted); }

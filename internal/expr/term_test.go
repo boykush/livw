@@ -22,7 +22,7 @@ func TestTerms(t *testing.T) {
 		"a && (b || c) && d":      "[a set] and ( [b set] or [c set] ) and [d set]",
 		"!(a && b)":               "not ( [a set] and [b set] )",
 		"!(a == 'x')":             "[a is-not 'x']",
-		"!startsWith(a, 'x')":     "not [a starts 'x']",
+		"!startsWith(a, 'x')":     "[a starts-not 'x']",
 		"a.login == b.login":      "[a.login is b.login]",
 		"!cancelled() && a":       "!cancelled() and [a set]",
 		"contains(toJSON(a),'x')": "contains(toJSON(a), 'x')",

@@ -9,26 +9,28 @@ import (
 type Op string
 
 const (
-	And     Op = "and"
-	Or      Op = "or"
-	Not     Op = "not"
-	Open    Op = "("
-	Close   Op = ")"
-	Is      Op = "is"
-	IsNot   Op = "is-not"
-	Any     Op = "any" // one of several values
-	None    Op = "none"
-	Has     Op = "has"
-	HasNot  Op = "has-not"
-	Starts  Op = "starts"
-	Ends    Op = "ends"
-	Set     Op = "set"
-	Unset   Op = "unset"
-	Less    Op = "<"
-	AtMost  Op = "<="
-	More    Op = ">"
-	AtLeast Op = ">="
-	Code    Op = "code" // a call livw has no words for, kept as written
+	And       Op = "and"
+	Or        Op = "or"
+	Not       Op = "not"
+	Open      Op = "("
+	Close     Op = ")"
+	Is        Op = "is"
+	IsNot     Op = "is-not"
+	Any       Op = "any" // one of several values
+	None      Op = "none"
+	Has       Op = "has"
+	HasNot    Op = "has-not"
+	Starts    Op = "starts"
+	StartsNot Op = "starts-not"
+	Ends      Op = "ends"
+	EndsNot   Op = "ends-not"
+	Set       Op = "set"
+	Unset     Op = "unset"
+	Less      Op = "<"
+	AtMost    Op = "<="
+	More      Op = ">"
+	AtLeast   Op = ">="
+	Code      Op = "code" // a call livw has no words for, kept as written
 )
 
 // Operand is a property by its path, or a value written out.
@@ -45,6 +47,7 @@ type Term struct {
 
 var opposite = map[Op]Op{
 	Is: IsNot, IsNot: Is, Any: None, None: Any, Has: HasNot, HasNot: Has, Set: Unset, Unset: Set,
+	Starts: StartsNot, StartsNot: Starts, Ends: EndsNot, EndsNot: Ends,
 	Less: AtLeast, AtLeast: Less, More: AtMost, AtMost: More,
 }
 
