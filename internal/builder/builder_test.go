@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/boykush/livw/internal/config"
+	"github.com/boykush/livw/internal/expr"
 	"github.com/boykush/livw/internal/graph"
+	"github.com/boykush/livw/internal/i18n"
 	"github.com/boykush/livw/internal/workflow"
 )
 
@@ -186,5 +188,24 @@ func TestBuild(t *testing.T) {
 	write(strings.Replace(src, "livw: Seen", "livw[pin it]: Seen", 1))
 	if err := b.Build(); err == nil || !strings.Contains(err.Error(), "a.yml:7") {
 		t.Errorf("an unreadable annotation built: %v", err)
+	}
+}
+
+// A path or an operator with no words would stop a build, not only this test.
+func TestConditionsHaveWords(t *testing.T) {
+	for _, lang := range []i18n.Lang{i18n.English, i18n.Japanese} {
+		r := &renderer{cfg: config.Config{Lang: lang}}
+		for path := range names {
+			r.operand(expr.Operand{Path: path})
+		}
+		for _, src := range []string{
+			"a && !(b || c)", "a == 'x' && a != 'x'", "a < 1 && a <= 1 && a > 1 && a >= 1", "a && !b",
+			"contains(a, 'x') && !contains(a, 'x')", "startsWith(a, 'x') || endsWith(a, 'x')",
+			`contains(fromJSON('["x"]'), a) && !contains(fromJSON('["x"]'), a)`, "always()",
+		} {
+			if c := r.condition(src); len(c.Groups) == 0 {
+				t.Errorf("%s: %s has no words", lang, src)
+			}
+		}
 	}
 }

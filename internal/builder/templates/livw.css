@@ -59,6 +59,12 @@ body select { background: #fff; border-color: #c5c9d3; }
 .job h2 { font-weight: 600; }
 .cond { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .job td .cond { display: block; margin-top: 4px; }
+p.cond { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; line-height: 20px; }
+p.cond > span { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 5px; min-width: 0; }
+.job td p.cond { display: flex; }
+.prop, .path { padding: 0 6px; border-radius: 4px; color: var(--text); background: #eef0f3; }
+.path, .value, .cond .code { font-family: var(--mono); }
+.value { font-weight: 500; color: #a03a12; }
 .job table { width: 100%; table-layout: fixed; text-align: left; }
 .job th { width: 28%; padding: 8px 16px 8px 0; font-size: 12px; font-weight: 500; color: var(--muted); }
 .job th:last-child { width: 38%; }

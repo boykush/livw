@@ -59,7 +59,7 @@ func (r *renderer) facets() ([]facet, map[*graph.Node]map[string][]string) {
 	lang := r.cfg.Lang
 	all := []facet{{Name: "trigger", Text: i18n.T(lang, "filter.trigger")}}
 	for _, p := range properties {
-		all = append(all, facet{Name: p.name, Text: i18n.T(lang, "filter."+p.name)})
+		all = append(all, facet{Name: p.name, Text: i18n.T(lang, "prop."+p.name)})
 	}
 	values := map[*graph.Node]map[string][]string{}
 	add := func(n *graph.Node, name, value, text string) {

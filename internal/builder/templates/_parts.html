@@ -15,6 +15,8 @@
 
 {{define "doing"}}<span class="pill tone-{{.Tone}}">{{.Text}}{{with .Arg}} <code>{{.}}</code>{{end}}</span>{{end}}
 
+{{define "cond"}}{{if .Groups}}<p class="cond" title="{{.Raw}}">{{range .Groups}}<span>{{range .}}<span class="{{.Kind}}"{{with .Path}} title="{{.}}"{{end}}>{{.Text}}</span> {{end}}</span> {{end}}</p>{{else}}<code class="cond">{{.Raw}}</code>{{end}}{{end}}
+
 {{define "map"}}<div id="map"></div>
 <div class="under">
   <ul class="legend">
