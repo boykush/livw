@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,8 +23,7 @@ jobs:
       - name: one
         run: |
           echo hi
-          # livw: gh issue edit --add-label triage
-          # First line,
+          # livw: First line,
           # second line.
           gh issue edit 1 --add-label triage
       - name: two
@@ -32,16 +32,16 @@ jobs:
         run: |
           gh issue view 1
           gh issue close 1
-      # livw: graphql addProjectV2ItemById project=Roadmap
-      # Keeps the roadmap whole.
+      # livw[graphql addProjectV2ItemById project=Roadmap]: Keeps the roadmap whole.
       - uses: actions/add-to-project@v1
         with:
           github-token: ${{ secrets.PAT }}
       - uses: actions/github-script@v8
         with:
           script: |
-            // livw: gh issue comment
+            // livw[gh issue comment]: Says thanks.
             await github.rest.issues.createComment({});
+            await github.rest.issues.lock({});
 `
 
 func TestParse(t *testing.T) {
@@ -57,7 +57,7 @@ func TestParse(t *testing.T) {
 	lines := strings.Split(sample, "\n")
 	for _, s := range steps {
 		for _, a := range s.Actions {
-			if !strings.Contains(lines[a.Line-1], "livw: "+a.Raw) {
+			if !strings.Contains(lines[a.Line-1], a.Raw) && !a.Unread {
 				t.Errorf("%q is not on line %d", a.Raw, a.Line)
 			}
 		}
@@ -73,18 +73,80 @@ func TestParse(t *testing.T) {
 	if len(problems) != 2 {
 		t.Fatalf("problems: %v", problems)
 	}
-	for i, want := range []string{"runs `gh issue close`", "names `gh issue comment`"} {
+	for i, want := range []string{"`gh issue close 1` is for", "does not read JavaScript: name what issues.lock does"} {
 		if !strings.Contains(problems[i].Message, want) || problems[i].Fatal {
 			t.Errorf("got %v, want %s", problems[i], want)
 		}
 	}
 }
 
-func TestUnreadableAnnotationIsFatal(t *testing.T) {
-	src := strings.Replace(sample, "livw: gh issue edit", "livw: gh issue frob", 1)
-	_, problems := Parse("x.yml", []byte(src))
-	if !problems[0].Fatal || problems[0].Line != 16 {
-		t.Errorf("got %+v", problems[0])
+// step reads a one-step workflow around a script.
+func step(t *testing.T, script string) ([]Action, []Problem) {
+	t.Helper()
+	src := "on: issues\njobs:\n  a:\n    steps:\n      - env:\n          LABEL: ready\n          REPO: ${{ github.repository }}\n          N: ${{ github.event.issue.number }}\n        run: |\n"
+	for _, l := range strings.Split(script, "\n") {
+		src += "          " + l + "\n"
+	}
+	w, problems := Parse("x.yml", []byte(src))
+	return w.Jobs[0].Steps[0].Actions, problems
+}
+
+func TestShell(t *testing.T) {
+	for name, c := range map[string]struct {
+		script string
+		want   []string // kind:argument, or "unread"
+	}{
+		"continued line":    {"gh issue edit \"$N\" \\\n  --add-label \"$LABEL\" \\\n  --remove-label 'in progress'", []string{"label:ready", "unlabel:in progress"}},
+		"known at run time": {"gh issue edit 1 --add-label \"$OTHER\"", []string{"label:$OTHER"}},
+		"expression":        {"gh issue edit ${{ github.event.issue.number }} --add-label a", []string{"label:a"}},
+		"loop and pipe":     {"gh issue list --label stale --json number --jq '.[].number' | while read -r n; do\n  gh issue close \"$n\"\ndone", []string{"read:stale", "close:"}},
+		"xargs":             {"echo 1 | xargs -n1 gh issue reopen", []string{"reopen:"}},
+		"substitution":      {"url=$(gh issue create --title x --label docs)", []string{"open:", "label:docs"}},
+		"rest":              {"gh api --method POST \"repos/$REPO/issues/$N/labels\" -f 'labels[]=ready' --silent", []string{"label:ready"}},
+		"rest, one name":    {"gh api -XPATCH repos/$OTHER/issues/$N -f state=closed", []string{"close:"}},
+		"only a lookup":     {"gh issue view 1 --json labels -q .labels", nil},
+		"not issues":        {"gh pr merge 1\ngh api repos/$REPO/pulls\ngh api user", nil},
+		"text, not a call":  {"cat <<EOF\n# livw: not a comment\ngh issue close 1\nEOF\necho 'gh issue close 1'", nil},
+		"graphql":           {"gh api graphql -f query='mutation { closeIssue(input: {issueId: \"x\"}) { issue { id } } }'", []string{"unread"}},
+		"graphql lookup":    {"gh api graphql -f query='{ viewer { login } }'", nil},
+		"unknown option":    {"gh issue edit 1 --frob x", []string{"unread"}},
+	} {
+		actions, _ := step(t, c.script)
+		var got []string
+		for _, a := range actions {
+			if a.Unread {
+				got = append(got, "unread")
+			}
+			for _, e := range a.Op.Effects {
+				got = append(got, string(e.Kind)+":"+e.Arg)
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestPurposeBelongsToTheCallBelow(t *testing.T) {
+	actions, problems := step(t, "# livw: Only these.\ngh issue list --label a | while read -r n; do\n  # livw: Done waiting.\n  gh issue close \"$n\"\ndone\n# livw[gh issue pin]: By hand.\n./pin.sh")
+	var got []string
+	for _, a := range actions {
+		got = append(got, a.Purpose)
+	}
+	if want := []string{"Only these.", "Done waiting.", "By hand."}; !slices.Equal(got, want) || len(problems) > 0 {
+		t.Errorf("got %q, %v", got, problems)
+	}
+}
+
+func TestCommentThatFitsNoCallIsFatal(t *testing.T) {
+	for script, want := range map[string]string{
+		"# livw: Why.\necho hi\ngh issue close 1": "no call about issues starts below",
+		"# livw[gh issue frob]: Why.\n./x.sh":     "frob",
+	} {
+		_, problems := step(t, script)
+		if len(problems) == 0 || !problems[0].Fatal || !strings.Contains(problems[0].Message, want) || problems[0].Line != 10 {
+			t.Errorf("%q: %+v", script, problems)
+		}
 	}
 }
 

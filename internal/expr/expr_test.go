@@ -44,6 +44,7 @@ func TestEval(t *testing.T) {
 		"startsWith(github.event.label.name, 'area/')":                            Unknown,
 		"contains(fromJSON('[\"opened\",\"labeled\"]'), github.event.action)":     True,
 		"contains(fromJSON('[\"triage\"]'), github.event.label.name)":             False,
+		"fromJSON(github.event.inputs.x || '{}').a[0].b == 'y'":                   Unknown,
 		"always() && (github.event.action == 'x' || github.event.action == 'y')":  False,
 		"github.event.client_payload['it''s'] == 1 && steps.a-b.outputs.n >= 2.5": Unknown,
 	} {

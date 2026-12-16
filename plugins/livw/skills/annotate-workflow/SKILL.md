@@ -5,7 +5,7 @@ description: Write and review the livw comments in GitHub Actions workflows. Use
 
 # Annotate a workflow for livw
 
-livw draws a team's rules from comments in its workflows. A comment that says something the script does not do becomes a rule the team does not have, so the script is always the source: read it first, and change the comment to match. Change the script only when asked to.
+livw draws a team's rules from its workflows. It reads what a script does from the script itself. What it cannot read is why, and that is what the comments are for. Change the script only when asked to.
 
 ## The form
 
@@ -14,16 +14,24 @@ livw draws a team's rules from comments in its workflows. A comment that says so
 name: Triage every new issue                          # <- the rule, as a sentence
 ...
       - run: |
-          # livw: gh issue edit --add-label triage
-          # Marks the issue as waiting to be read.
+          # livw: Marks the issue as waiting to be read.
           gh issue edit "$NUMBER" --add-label triage
 ```
 
-- Put the marked line right above the call it describes, one for each call that changes something. In JavaScript it starts with `//`.
-- Write the operation as the call is made: `gh issue …`, `gh api -X <METHOD> <path> -f key=value`, or `graphql <mutation>`. For an Octokit call, write the REST call it makes.
+- Put the comment right above the statement that makes the call, one for each call that changes something. More comment lines below it continue the purpose.
+- Do not write the operation when livw can read it: a `gh issue` or `gh api` call in bash or sh.
+- Also comment a `gh issue list --label …` that picks the issues a script works on. It tells livw which state they come from.
+
+Name the operation in brackets only where livw cannot read it:
+
+```js
+// livw[gh issue edit --add-label triage]: Marks the issue as waiting to be read.
+await markUnread(issue);
+```
+
+- That is the case for GraphQL, JavaScript, other shells, a script in another file, a label only known at run time, and a step that only `uses:` an action. For the last one, put the comment in the YAML above the step.
+- Write `gh issue …`, `gh api -X <METHOD> <path> -f key=value`, or `graphql <mutation>`. For an Octokit call, write the REST call it makes.
 - Keep the options that say what changes, such as labels and assignees. Leave out issue numbers, titles and bodies.
-- For a step that only `uses:` an action, put the comment in the YAML above the step.
-- If a script picks its issues by label, annotate that too: `# livw: gh issue list --label needs-info`. It tells livw which state the issues come from.
 
 ## The purpose
 
@@ -37,6 +45,6 @@ A workflow that moves an issue from one state to the next reads as one rule. If 
 
 ## Check
 
-1. Run `livw check`. It finds operations livw does not know, and `gh issue` commands that a step's script and its comments do not share.
-2. Read what it cannot judge: REST, GraphQL and Octokit calls, scripts kept in other files, labels that differ between comment and call, and whether each purpose is still true.
+1. Run `livw check`. It lists the operations with no purpose, the calls livw could not read, and the comments that fit no call.
+2. Read what it cannot judge: whether each `livw[…]` still matches the code below it, and whether each purpose is still true.
 3. Look at the broken links in `livw serve`. GITHUB_TOKEN starts no other workflow. Ask whether a link is meant to be broken before changing a token.

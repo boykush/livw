@@ -8,13 +8,19 @@ livw turns `.github/workflows` into a static site. Each workflow is one rule. Th
 
 This is a prototype. It follows `issues` and `issue_comment`.
 
-```yaml
-# livw: gh issue edit --add-label triage
-# Marks the issue as waiting to be read.
+```bash
+# livw: Marks the issue as waiting to be read.
 gh issue edit "$NUMBER" --add-label triage
 ```
 
-The first line names the operation, and the lines below say what it is for. `livw --help` describes the form, [annotate-workflow](plugins/livw/skills/annotate-workflow/SKILL.md) is the skill that has a coding agent write it, and [internal/catalog](internal/catalog) is the list of operations and events livw knows.
+livw reads what a script does from the script, so a comment only says why. Where it cannot read the call, the comment names the operation too:
+
+```js
+// livw[gh issue edit --add-label triage]: Marks the issue as waiting to be read.
+await markUnread(issue);
+```
+
+`livw --help` describes the form, and `livw check` lists what is left unsaid. [annotate-workflow](plugins/livw/skills/annotate-workflow/SKILL.md) is the skill that has a coding agent write the comments, and [internal/catalog](internal/catalog) is the list of operations and events livw knows.
 
 ## Try it
 
@@ -33,7 +39,9 @@ To give your coding agent the skill:
 
 ## Limits
 
+- `gh issue` and `gh api` calls are read in bash and sh. GraphQL, JavaScript and other shells need `livw[…]`.
 - Scripts are read only where they are written in the workflow file. A script in a file of its own is not followed.
+- A value is known when the script or an `env:` writes it out. Nothing is run to find one.
 - Conditions are read from `if:`. A branch inside a script is not.
 
 ## License

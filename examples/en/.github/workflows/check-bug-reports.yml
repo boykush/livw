@@ -24,8 +24,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue comment
-          # Says what is missing, so the reporter need not guess.
+          # livw: Says what is missing, so the reporter need not guess.
           gh issue comment "$NUMBER" --body "Could you add the steps that lead to this?"
       - id: app-token
         uses: actions/create-github-app-token@v3
@@ -38,8 +37,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue edit --add-label needs-info --remove-label triage
-          # Takes it off the team's plate until the reporter answers.
+          # livw: Takes it off the team's plate until the reporter answers.
           gh issue edit "$NUMBER" --add-label needs-info --remove-label triage
 
   accept:
@@ -61,6 +59,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue edit --add-label ready --remove-label triage
-          # A bug that can be reproduced needs no further decision.
+          # livw: A bug that can be reproduced needs no further decision.
           gh issue edit "$NUMBER" --add-label ready --remove-label triage

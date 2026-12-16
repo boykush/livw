@@ -462,7 +462,12 @@ func (p *parser) unary() (*node, error) {
 			return &node{op: "lit"}, nil
 		}
 		if p.accept("(") {
-			return p.call(t.text)
+			n, err := p.call(t.text)
+			if next := p.peek(); err != nil || next.kind != "op" || next.text != "." && next.text != "[" {
+				return n, err
+			}
+			// What a call's result holds is not followed, so it stays unknown.
+			return p.path(t.text + "()")
 		}
 		return p.path(t.text)
 	}

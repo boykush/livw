@@ -215,8 +215,7 @@ func (r *renderer) card(n *graph.Node) card {
 			words = append(words, s.Name, s.If)
 			for _, a := range s.Actions {
 				words = append(words, a.Raw, a.Purpose)
-				for _, e := range a.Op.Effects {
-					d := r.doing(e)
+				for _, d := range r.does(a) {
 					words = append(words, d.Text, d.Arg)
 					if !slices.Contains(c.Does, d) {
 						c.Does = append(c.Does, d)
@@ -231,6 +230,18 @@ func (r *renderer) card(n *graph.Node) card {
 
 func (r *renderer) start(p graph.Port) startView {
 	return startView{i18n.Event(r.cfg.Lang, p.Event), p.Arg, string(catalog.ToneOf(p.Event)), p.Event}
+}
+
+// does puts an action into words: its effects, or that there was no reading it.
+func (r *renderer) does(a workflow.Action) []doing {
+	if a.Unread {
+		return []doing{{"unread", catalog.Gray, i18n.T(r.cfg.Lang, "kind.unread"), ""}}
+	}
+	var out []doing
+	for _, e := range a.Op.Effects {
+		out = append(out, r.doing(e))
+	}
+	return out
 }
 
 func (r *renderer) doing(e catalog.Effect) doing {
@@ -258,6 +269,7 @@ type actionView struct {
 	Surface                catalog.Surface
 	Href                   string
 	Line                   int
+	Unread, Unsaid         bool
 	Does                   []doing
 	Next                   []nextView
 }
@@ -302,12 +314,12 @@ func (r *renderer) rule(n *graph.Node) ruleView {
 		jv := jobView{Name: j.Name, If: j.If}
 		for _, s := range j.Steps {
 			for _, a := range s.Actions {
-				av := actionView{Step: s.Name, If: s.If, Purpose: a.Purpose, Raw: a.Raw, Surface: a.Op.Surface, Line: a.Line}
+				av := actionView{Step: s.Name, If: s.If, Purpose: a.Purpose, Raw: a.Raw, Surface: a.Op.Surface, Line: a.Line,
+					Unread: a.Unread, Unsaid: a.Writes() && a.Purpose == "", Does: r.does(a)}
 				if href := r.source.file(w.File); href != "" {
 					av.Href = href + "#L" + strconv.Itoa(a.Line)
 				}
 				for _, e := range a.Op.Effects {
-					av.Does = append(av.Does, r.doing(e))
 					emit, ok := graph.EmitOf(e, s.Token)
 					if !ok {
 						continue

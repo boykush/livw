@@ -24,11 +24,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           since=$(date -d '14 days ago' +%F)
-          # livw: gh issue list --label needs-info
-          # 報告者の返事を待っていて、2週間動きのないものだけを選ぶ。
+          # livw: 報告者の返事を待っていて、2週間動きのないものだけを選ぶ。
           gh issue list --label needs-info --search "updated:<$since" --json number --jq '.[].number' |
             while read -r number; do
-              # livw: gh issue close --reason "not planned"
-              # 開いている一覧を、着手できるものだけに保つ。
+              # livw: 開いている一覧を、着手できるものだけに保つ。
               gh issue close "$number" --reason "not planned"
             done

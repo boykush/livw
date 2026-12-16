@@ -24,8 +24,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue comment
-          # 何が足りないかを、書いた人が迷わないように伝える。
+          # livw: 何が足りないかを、書いた人が迷わないように伝える。
           gh issue comment "$NUMBER" --body "再現する手順を教えてください。"
       - id: app-token
         uses: actions/create-github-app-token@v3
@@ -38,8 +37,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue edit --add-label needs-info --remove-label triage
-          # 返事が来るまで、チームの手持ちから外す。
+          # livw: 返事が来るまで、チームの手持ちから外す。
           gh issue edit "$NUMBER" --add-label needs-info --remove-label triage
 
   accept:
@@ -61,6 +59,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue edit --add-label ready --remove-label triage
-          # 再現できるバグに、これ以上の判断は要らない。
+          # livw: 再現できるバグに、これ以上の判断は要らない。
           gh issue edit "$NUMBER" --add-label ready --remove-label triage

@@ -12,15 +12,18 @@ var rootCmd = &cobra.Command{
 	Short: "Living Workflow - A living Definition of Workflow, read from your GitHub Actions.",
 	Long: `Living Workflow - A living Definition of Workflow, read from your GitHub Actions.
 
-A comment in a script names the GitHub operation it runs, and the lines below
-it say what for:
+livw reads what a script does from the gh issue and gh api calls in it. A
+comment right above a call says what it is for:
 
-  # livw: gh issue edit --add-label triage
-  # Every new issue waits here until someone has read it.
+  # livw: Every new issue waits here until someone has read it.
   gh issue edit "$NUMBER" --add-label triage
 
-In JavaScript the comment starts with //. livw reads three ways of writing an
-operation: gh issue …, gh api …, and graphql <mutation>.`,
+Where livw cannot read the call, such as JavaScript, GraphQL or an action with
+no script, the comment names the operation as well:
+
+  // livw[gh issue edit --add-label triage]: Every new issue waits here.
+
+An operation is named as gh issue …, gh api …, or graphql <mutation>.`,
 	SilenceUsage: true,
 }
 

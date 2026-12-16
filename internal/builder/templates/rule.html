@@ -46,6 +46,7 @@
           <div class="box">
             <div class="space-y-1 font-medium">{{range .Does}}{{template "doing" .}}{{end}}</div>
             {{with .Purpose}}<p class="text-sm text-gray-700 mt-2">{{.}}</p>{{end}}
+            {{if .Unread}}<p class="text-sm text-gray-600 mt-2">{{t "rule.unread"}}</p>{{else if .Unsaid}}<p class="text-sm text-gray-500 mt-2">{{t "rule.why"}}</p>{{end}}
             {{with .If}}<p class="cond mt-3">{{t "rule.if"}} <code>{{.}}</code></p>{{end}}
             <p class="call">{{if .Href}}<a href="{{.Href}}">{{.Raw}}</a>{{else}}{{.Raw}}{{end}}</p>
           </div>

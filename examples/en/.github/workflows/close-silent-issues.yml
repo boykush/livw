@@ -24,11 +24,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           since=$(date -d '14 days ago' +%F)
-          # livw: gh issue list --label needs-info
-          # Only the ones waiting on their reporter, untouched for two weeks.
+          # livw: Only the ones waiting on their reporter, untouched for two weeks.
           gh issue list --label needs-info --search "updated:<$since" --json number --jq '.[].number' |
             while read -r number; do
-              # livw: gh issue close --reason "not planned"
-              # Keeps the open list down to what the team can work on.
+              # livw: Keeps the open list down to what the team can work on.
               gh issue close "$number" --reason "not planned"
             done

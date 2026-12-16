@@ -24,6 +24,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue edit --add-label ready --remove-label needs-decision
-          # ここから先は、ほかの仕事と同じ扱いにする。
+          # livw: ここから先は、ほかの仕事と同じ扱いにする。
           gh issue edit "$NUMBER" --add-label ready --remove-label needs-decision

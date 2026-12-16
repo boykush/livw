@@ -12,10 +12,10 @@
   function field(name) { return form.elements[name] ? form.elements[name].value : ''; }
   function has(p, kind) { return p.kinds.indexOf(kind) !== -1; }
 
-  // Mirrors meets in internal/graph: a port without an argument stands for any.
+  // Mirrors meets in internal/graph: a rule that names no label starts on any.
   function meets(from, to) {
     var all = to.event.slice(-2) === '.*' && from.event.indexOf(to.event.slice(0, -1)) === 0;
-    return (from.event === to.event || all) && !(from.arg && to.arg && from.arg !== to.arg);
+    return (from.event === to.event || all) && !(to.arg && from.arg !== to.arg);
   }
 
   // build gives the states and rules to draw, and the lines between them.

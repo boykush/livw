@@ -28,8 +28,7 @@ jobs:
   triage:
     steps:
       - run: |
-          <b># livw: gh issue edit --add-label triage</b>
-          <b># まだ誰も読んでいないことを示す。</b>
+          <b># livw: まだ誰も読んでいないことを示す。</b>
           gh issue edit "$NUMBER" --add-label triage</pre>
     <div class="drawn">
       <span class="state new"><b>作成された</b></span><span class="down"></span>
@@ -39,7 +38,7 @@ jobs:
   </div>
 
   <div class="points">
-    <section><h2>コメント1つで操作を示す</h2><p>スクリプトが呼ぶ gh・REST・GraphQL の操作を <code>livw:</code> の後に書き、目的をその下に書きます。操作はすべて型として定義してあり、知らない操作があればビルドが止まるので、図から黙って抜け落ちることはありません。</p></section>
+    <section><h2>コメントには「なぜ」だけを書く</h2><p>何をしているかは、livw が <code>gh issue</code> と <code>gh api</code> の呼び出しから読み取ります。同じことをコメントに書き写さないので、食い違いません。読み取れない呼び出しは、推測せずにそう表示します。</p></section>
     <section><h2>ワークフローを探せば、ルールが見つかる</h2><p>ラベル、コマンド、目的の言葉で検索できます。一致したルールと、その間のつながりが残ります。</p></section>
     <section><h2>1種類の Issue を、作成から完了まで追う</h2><p>bug を選ぶと、バグに起こりうることだけが残ります。各ワークフローの <code>if:</code> から判定しています。</p></section>
     <section><h2>つながらない箇所が見える</h2><p>GITHUB_TOKEN での操作は、ほかのワークフローを起動しません。livw はそこを途切れた線で描きます。</p></section>
@@ -47,7 +46,7 @@ jobs:
 
   <section class="start">
     <h2>自分のリポジトリで試す</h2>
-    <p>livw はプロトタイプで、今は Issue とそのコメントだけを扱います。serve はサイトを表示し、編集のたびに読み込み直します。check はコメントとスクリプトの食い違いを調べます。</p>
+    <p>livw はプロトタイプで、今は Issue とそのコメントだけを扱います。serve はサイトを表示し、編集のたびに読み込み直します。check は、目的が書かれていない操作と、読み取れなかった呼び出しを一覧にします。</p>
     <pre>livw serve -C path/to/repository
 livw check -C path/to/repository</pre>
   </section>
