@@ -23,6 +23,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue edit --add-label triage
-          # まだ誰も読んでいないことを示す。
+          # livw: まだ誰も読んでいないことを示す。
           gh issue edit "$NUMBER" --add-label triage

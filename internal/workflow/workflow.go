@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -57,12 +58,21 @@ type Step struct {
 	Line     int
 }
 
-// Action is one annotated operation.
+// Action is one thing a step does on GitHub.
 type Action struct {
-	Op      catalog.Operation
+	Op catalog.Operation
+	// Raw is the call, as the script makes it or as a comment names it.
 	Raw     string
 	Purpose string
 	Line    int
+	// Unread marks a call about issues that livw could not put into words, and
+	// that no comment names. It is drawn as just that, never guessed at.
+	Unread bool
+}
+
+// Writes says whether the action changes anything.
+func (a Action) Writes() bool {
+	return a.Unread || a.Op.Effects[0].Kind != catalog.Read
 }
 
 // Token is whose authority a step acts with. It decides whether what the step
@@ -160,7 +170,7 @@ func Parse(file string, data []byte) (*Workflow, []Problem) {
 	if on := get(root, "on"); on != nil {
 		w.Triggers = r.triggers(on)
 	}
-	env := tokenEnv(get(root, "env"))
+	env := scope{}.with(get(root, "env"))
 	if jobs := get(root, "jobs"); jobs != nil {
 		for id, n := range pairs(jobs) {
 			w.Jobs = append(w.Jobs, r.job(id, n, env))
@@ -203,16 +213,14 @@ func (r *reader) triggers(on *yaml.Node) []Trigger {
 	return out
 }
 
-func (r *reader) job(id, n *yaml.Node, env Token) *Job {
+func (r *reader) job(id, n *yaml.Node, env scope) *Job {
 	j := &Job{ID: id.Value, Name: id.Value, Line: id.Line}
 	if v := get(n, "name"); v != nil {
 		j.Name = v.Value
 	}
 	j.Needs = strs(get(n, "needs"))
 	j.If, j.cond = r.cond(get(n, "if"))
-	if t := tokenEnv(get(n, "env")); t != TokenUnknown {
-		env = t
-	}
+	env = env.with(get(n, "env"))
 	if steps := get(n, "steps"); steps != nil {
 		for _, s := range steps.Content {
 			j.Steps = append(j.Steps, r.step(s, env))
@@ -221,15 +229,13 @@ func (r *reader) job(id, n *yaml.Node, env Token) *Job {
 	return j
 }
 
-func (r *reader) step(n *yaml.Node, env Token) *Step {
-	s := &Step{Line: n.Line, Token: env}
+func (r *reader) step(n *yaml.Node, env scope) *Step {
+	env = env.with(get(n, "env"))
+	s := &Step{Line: n.Line, Token: env.token()}
 	if v := get(n, "name"); v != nil {
 		s.Name = v.Value
 	}
 	s.If, s.Cond = r.cond(get(n, "if"))
-	if t := tokenEnv(get(n, "env")); t != TokenUnknown {
-		s.Token = t
-	}
 	uses, with := "", get(n, "with")
 	if v := get(n, "uses"); v != nil {
 		uses = v.Value
@@ -241,13 +247,6 @@ func (r *reader) step(n *yaml.Node, env Token) *Step {
 			}
 		}
 	}
-	script := get(n, "run")
-	if strings.HasPrefix(uses, "actions/github-script@") {
-		script = get(with, "script")
-		if s.Token == TokenUnknown {
-			s.Token = TokenActions // the action's own default
-		}
-	}
 
 	// An action with no script of its own is annotated in the YAML above it.
 	comments := []*yaml.Node{n}
@@ -257,89 +256,50 @@ func (r *reader) step(n *yaml.Node, env Token) *Step {
 	for _, c := range comments {
 		if c.HeadComment != "" {
 			lines := strings.Split(c.HeadComment, "\n")
-			s.Actions = append(s.Actions, r.annotations(lines, c.Line-len(lines))...)
-		}
-	}
-	if script != nil {
-		first := script.Line
-		if script.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
-			first++
-		}
-		s.Actions = append(s.Actions, r.annotations(strings.Split(script.Value, "\n"), first)...)
-		r.drift(s, script.Value, first)
-	}
-	return s
-}
-
-var (
-	marker  = regexp.MustCompile(`^\s*(?:#|//)\s*livw:\s*(.*?)\s*$`)
-	comment = regexp.MustCompile(`^\s*(?:#|//)\s?(.*?)\s*$`)
-)
-
-// annotations finds each marked comment and the comment lines right below it,
-// which say what the operation is for. first is the line number of lines[0].
-func (r *reader) annotations(lines []string, first int) []Action {
-	var out []Action
-	for i := 0; i < len(lines); i++ {
-		m := marker.FindStringSubmatch(lines[i])
-		if m == nil {
-			continue
-		}
-		a := Action{Raw: m[1], Line: first + i}
-		for i+1 < len(lines) && marker.FindString(lines[i+1]) == "" {
-			c := comment.FindStringSubmatch(lines[i+1])
-			if c == nil {
-				break
+			for _, note := range notesIn(lines, c.Line-len(lines)) {
+				s.Actions = append(s.Actions, r.named(note)...)
 			}
-			a.Purpose = join(a.Purpose, c[1])
-			i++
 		}
-		op, err := catalog.Parse(a.Raw)
-		if err != nil {
-			r.report(a.Line, true, "%v", err)
-			continue
-		}
-		a.Op = op
-		out = append(out, a)
 	}
-	return out
-}
 
-var ghIssue = regexp.MustCompile(`\bgh\s+issue\s+([a-z]+)`)
-
-// drift compares the gh issue commands a script runs with the ones its
-// annotations name. Whether a purpose still tells the truth is for a reader.
-func (r *reader) drift(s *Step, script string, first int) {
-	ran, said := map[string]int{}, map[string]int{}
-	for i, line := range strings.Split(script, "\n") {
-		if comment.MatchString(line) {
-			continue
+	if strings.HasPrefix(uses, "actions/github-script@") {
+		if s.Token == TokenUnknown {
+			s.Token = TokenActions // the action's own default
 		}
-		for _, m := range ghIssue.FindAllStringSubmatch(line, -1) {
-			name := "gh issue " + m[1]
-			if op, err := catalog.Parse(name); err == nil && op.Effects[0].Kind == catalog.Read {
-				continue
-			}
-			if _, ok := ran[name]; !ok {
-				ran[name] = first + i
+		if script := get(with, "script"); script != nil {
+			s.Actions = append(s.Actions, r.javascript(script.Value, firstLine(script))...)
+		}
+	}
+	if run := get(n, "run"); run != nil {
+		shell := get(n, "shell")
+		if shell == nil || strings.HasPrefix(shell.Value, "bash") || strings.HasPrefix(shell.Value, "sh") {
+			s.Actions = append(s.Actions, r.shell(run.Value, firstLine(run), env)...)
+		} else {
+			for _, note := range notesIn(strings.Split(run.Value, "\n"), firstLine(run)) {
+				s.Actions = append(s.Actions, r.named(note)...)
 			}
 		}
 	}
 	for _, a := range s.Actions {
-		if a.Op.Surface == catalog.CLI && a.Op.Effects[0].Kind != catalog.Read {
-			said[a.Op.Name] = a.Line
+		switch {
+		case a.Unread:
+		case a.Writes() && a.Purpose == "":
+			r.report(a.Line, false, "no comment says what `%s` is for", a.Raw)
+		}
+		for _, e := range a.Op.Effects {
+			if e.Dynamic() && catalog.SpecOf(e.Kind).State {
+				r.report(a.Line, false, "%s is only known when the workflow runs: name the operation with livw[…]", e.Arg)
+			}
 		}
 	}
-	for name, line := range ran {
-		if _, ok := said[name]; !ok {
-			r.report(line, false, "the script runs `%s`, and no livw: comment says so", name)
-		}
+	return s
+}
+
+func firstLine(script *yaml.Node) int {
+	if script.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
+		return script.Line + 1
 	}
-	for name, line := range said {
-		if _, ok := ran[name]; !ok {
-			r.report(line, false, "the comment names `%s`, which the script does not run", name)
-		}
-	}
+	return script.Line
 }
 
 func (r *reader) cond(n *yaml.Node) (string, expr.Expr) {
@@ -380,10 +340,24 @@ func inheritConds(jobs []*Job) {
 	}
 }
 
-func tokenEnv(env *yaml.Node) Token {
+// scope is the environment a script sees, as far as the file says.
+type scope map[string]string
+
+func (s scope) with(env *yaml.Node) scope {
+	out := maps.Clone(s)
+	if out == nil {
+		out = scope{}
+	}
+	for k, v := range pairs(env) {
+		out[k.Value] = v.Value
+	}
+	return out
+}
+
+func (s scope) token() Token {
 	for _, k := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
-		if v := get(env, k); v != nil {
-			return tokenOf(v.Value)
+		if v, ok := s[k]; ok {
+			return tokenOf(v)
 		}
 	}
 	return TokenUnknown

@@ -96,7 +96,7 @@ func TestBuild(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const src = "name: </script><b>x\non: issues\njobs:\n  a:\n    steps:\n      - run: |\n          # livw: gh issue pin\n          gh issue pin 1\n"
+	const src = "name: </script><b>x\non: issues\njobs:\n  a:\n    steps:\n      - run: |\n          # livw: Seen first.\n          gh issue pin 1\n"
 	write(src)
 	b := &Builder{Root: root, OutDir: out}
 	if err := b.Build(); err != nil {
@@ -111,7 +111,7 @@ func TestBuild(t *testing.T) {
 			t.Errorf("%s carries a workflow's name as markup", page)
 		}
 	}
-	write(strings.Replace(src, "livw: gh issue pin", "livw: pin it", 1))
+	write(strings.Replace(src, "livw: Seen", "livw[pin it]: Seen", 1))
 	if err := b.Build(); err == nil || !strings.Contains(err.Error(), "a.yml:7") {
 		t.Errorf("an unreadable annotation built: %v", err)
 	}

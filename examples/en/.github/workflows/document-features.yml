@@ -19,8 +19,7 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
-            // livw: gh api -X POST repos/{owner}/{repo}/issues -f labels[]=docs
-            // Uses GITHUB_TOKEN on purpose: the follow-up is already understood, so it skips triage.
+            // livw[gh api -X POST repos/{owner}/{repo}/issues -f labels[]=docs]: Uses GITHUB_TOKEN on purpose: the follow-up is already understood, so it skips triage.
             await github.rest.issues.create({
               ...context.repo,
               title: `Docs: ${context.payload.issue.title}`,

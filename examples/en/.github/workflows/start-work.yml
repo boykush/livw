@@ -25,10 +25,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue edit --add-label in-progress --remove-label ready
-          # Shows who is busy with what.
+          # livw: Shows who is busy with what.
           gh issue edit "$NUMBER" --add-label in-progress --remove-label ready
 
-          # livw: gh issue develop
-          # Gives every issue a branch with the same naming.
+          # livw: Gives every issue a branch with the same naming.
           gh issue develop "$NUMBER"

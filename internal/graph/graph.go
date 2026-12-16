@@ -322,12 +322,12 @@ func (g *Graph) Before(p Port) []Link {
 }
 
 // meets says whether an event raised at one port can start a workflow at
-// another. A port with no argument stands for any: a label the workflow does
-// not name, or one decided only at run time.
+// another. A workflow that names no label starts on any. A label known only at
+// run time reaches no workflow that names one: livw does not guess.
 func meets(from, to Port) bool {
 	event := from.Event == to.Event ||
 		strings.HasSuffix(to.Event, ".*") && strings.HasPrefix(from.Event, strings.TrimSuffix(to.Event, "*"))
-	if !event || from.Arg != "" && to.Arg != "" && from.Arg != to.Arg {
+	if !event || to.Arg != "" && from.Arg != to.Arg {
 		return false
 	}
 	return len(from.Kinds) == 0 || len(to.Kinds) == 0 ||

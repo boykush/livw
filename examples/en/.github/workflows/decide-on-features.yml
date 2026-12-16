@@ -24,6 +24,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue edit --add-label needs-decision --remove-label triage
-          # Lists it on the agenda of the weekly review.
+          # livw: Lists it on the agenda of the weekly review.
           gh issue edit "$NUMBER" --add-label needs-decision --remove-label triage

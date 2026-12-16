@@ -27,6 +27,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue edit --add-label ready --remove-label needs-info
-          # 待ちが終わったので、誰でも着手してよい。
+          # livw: 待ちが終わったので、誰でも着手してよい。
           gh issue edit "$NUMBER" --add-label ready --remove-label needs-info

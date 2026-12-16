@@ -35,24 +35,54 @@ type Operation struct {
 	Effects []Effect
 }
 
-// Parse reads what follows the marker in an annotation.
+// Parse reads an operation written out in a comment.
 func Parse(text string) (Operation, error) {
 	args, err := split(repoVar.ReplaceAllString(text, "{owner}/{repo}"))
 	if err != nil {
 		return Operation{}, err
 	}
-	switch {
-	case len(args) >= 3 && args[0] == "gh" && args[1] == "issue":
-		return parseIssue(args[2], args[3:])
-	case len(args) >= 3 && args[0] == "gh" && args[1] == "api" && args[2] != "graphql":
-		return parseREST(args[2:])
-	case len(args) >= 2 && args[0] == "graphql":
+	if len(args) >= 2 && args[0] == "graphql" {
 		return parseMutation(args[1], args[2:])
 	}
-	return Operation{}, fmt.Errorf("unknown operation %q: write it as `gh issue …`, `gh api …` or `graphql <mutation>`", text)
+	op, ok, err := ParseCommand(args)
+	if !ok {
+		return Operation{}, fmt.Errorf("unknown operation %q: write it as `gh issue …`, `gh api …` or `graphql <mutation>`", text)
+	}
+	return op, err
+}
+
+// ParseCommand reads a command as a script runs it. ok is false for one that is
+// no business of livw's: not gh, or gh doing something other than issues. An
+// error is a call about issues that livw cannot put into words.
+func ParseCommand(args []string) (op Operation, ok bool, err error) {
+	if len(args) < 3 || args[0] != "gh" {
+		return Operation{}, false, nil
+	}
+	switch args[1] {
+	case "issue":
+		op, err = parseIssue(args[2], args[3:])
+		return op, true, err
+	case "api":
+		return parseAPI(args[2:])
+	}
+	return Operation{}, false, nil
 }
 
 var repoVar = regexp.MustCompile(`\$\{\{\s*github\.repository\s*\}\}|\$\{?GITHUB_REPOSITORY\}?`)
+
+var mutationCall = regexp.MustCompile(`(\w+)\s*\(`)
+
+// Mutations finds the GraphQL mutations about issues that a query names. The
+// query itself is not read, so a script calling one has to say what it does.
+func Mutations(query string) []string {
+	var out []string
+	for _, word := range mutationCall.FindAllStringSubmatch(query, -1) {
+		if _, ok := mutations[word[1]]; ok && !slices.Contains(out, word[1]) {
+			out = append(out, word[1])
+		}
+	}
+	return out
+}
 
 // flag is one option of a gh command. A nil effect is an option that changes
 // nothing worth drawing, such as the repository it runs against.
@@ -79,6 +109,7 @@ var issueCommands = map[string]command{
 		"--type": {Type, true}, "--project": {Project, true}, "--parent": {Relate, true},
 		"--blocked-by": {Relate, true}, "--blocking": {Relate, true},
 		"--title": quiet, "--body": quiet, "--body-file": quiet, "--template": quiet, "--attach": quiet,
+		"--recover": quiet, "--editor": toggle, "--web": toggle,
 	}},
 	"close": {effects: []Kind{Close}, flags: map[string]flag{
 		"--comment": {Comment, true}, "--reason": quiet, "--duplicate-of": quiet,
@@ -86,6 +117,7 @@ var issueCommands = map[string]command{
 	"reopen": {effects: []Kind{Reopen}, flags: map[string]flag{"--comment": {Comment, true}}},
 	"comment": {effects: []Kind{Comment}, flags: map[string]flag{
 		"--body": quiet, "--body-file": quiet, "--attach": quiet, "--yes": toggle,
+		"--editor": toggle, "--web": toggle,
 		"--edit-last": {EditComment, false}, "--delete-last": {DeleteComment, false}, "--create-if-none": toggle,
 	}},
 	"edit": {needs: true, flags: map[string]flag{
@@ -108,16 +140,17 @@ var issueCommands = map[string]command{
 	"delete":   {effects: []Kind{Delete}, flags: map[string]flag{"--yes": toggle}},
 	"develop": {effects: []Kind{Branch}, flags: map[string]flag{
 		"--base": quiet, "--name": quiet, "--branch-repo": quiet, "--checkout": toggle,
+		"--list": {Read, false},
 	}},
 	// The label a list is narrowed to is the state its issues are picked up from.
 	"list": {effects: []Kind{Read}, flags: map[string]flag{
 		"--label": {Read, true}, "--search": quiet, "--state": quiet, "--json": quiet, "--jq": quiet,
-		"--limit": quiet, "--assignee": quiet, "--author": quiet, "--milestone": quiet, "--type": quiet,
+		"--limit": quiet, "--template": quiet, "--mention": quiet, "--app": quiet, "--web": toggle, "--assignee": quiet, "--author": quiet, "--milestone": quiet, "--type": quiet,
 	}},
 	"view": {effects: []Kind{Read}, flags: map[string]flag{
-		"--json": quiet, "--jq": quiet, "--template": quiet, "--comments": toggle,
+		"--json": quiet, "--jq": quiet, "--template": quiet, "--comments": toggle, "--web": toggle,
 	}},
-	"status": {effects: []Kind{Read}},
+	"status": {effects: []Kind{Read}, flags: map[string]flag{"--json": quiet, "--jq": quiet, "--template": quiet}},
 }
 
 var shorthands = map[string]map[string]string{
@@ -127,7 +160,10 @@ var shorthands = map[string]map[string]string{
 	"comment": {"-b": "--body", "-F": "--body-file"},
 	"edit":    {"-m": "--milestone", "-t": "--title", "-b": "--body", "-F": "--body-file"},
 	"lock":    {"-r": "--reason"},
-	"list":    {"-l": "--label", "-S": "--search", "-s": "--state", "-q": "--jq", "-L": "--limit", "-a": "--assignee", "-A": "--author", "-m": "--milestone"},
+	"view":    {"-q": "--jq", "-t": "--template", "-c": "--comments", "-w": "--web"},
+	"status":  {"-q": "--jq", "-t": "--template"},
+	"develop": {"-b": "--base", "-n": "--name", "-c": "--checkout", "-l": "--list"},
+	"list":    {"-l": "--label", "-S": "--search", "-s": "--state", "-q": "--jq", "-L": "--limit", "-a": "--assignee", "-A": "--author", "-m": "--milestone", "-t": "--template", "-w": "--web"},
 }
 
 // named are the kinds whose argument says something to a reader. A comment's
@@ -155,6 +191,7 @@ func parseIssue(verb string, args []string) (Operation, error) {
 	for _, k := range cmd.effects {
 		op.Effects = append(op.Effects, Effect{Kind: k})
 	}
+	args = detach(args)
 	for i := 0; i < len(args); i++ {
 		arg, value, inline := strings.Cut(args[i], "=")
 		if !strings.HasPrefix(arg, "-") {
@@ -217,42 +254,70 @@ var endpoints = []endpoint{
 	{method: "DELETE", path: "/repos/{owner}/{repo}/issues/{issue_number}/lock", kind: Unlock},
 	{method: "POST", path: "/repos/{owner}/{repo}/issues/{issue_number}/sub_issues", kind: Relate},
 	{method: "DELETE", path: "/repos/{owner}/{repo}/issues/{issue_number}/sub_issue", kind: Relate},
+	{method: "PATCH", path: "/repos/{owner}/{repo}/issues/{issue_number}/sub_issues/priority", kind: Relate},
+	{method: "POST", path: "/repos/{owner}/{repo}/issues/{issue_number}/relates_to", kind: Relate},
+	{method: "DELETE", path: "/repos/{owner}/{repo}/issues/{issue_number}/relates_to/{issue_id}", kind: Relate},
+	{method: "POST", path: "/repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by", kind: Relate},
+	{method: "DELETE", path: "/repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by/{issue_id}", kind: Relate},
+	{method: "POST", path: "/repos/{owner}/{repo}/issues/{issue_number}/issue-field-values", kind: Field},
+	{method: "PUT", path: "/repos/{owner}/{repo}/issues/{issue_number}/issue-field-values", kind: Field},
+	{method: "DELETE", path: "/repos/{owner}/{repo}/issues/{issue_number}/issue-field-values/{issue_field_id}", kind: Unfield},
 }
 
-func parseREST(args []string) (Operation, error) {
+// apiFlags are the options of gh api that say nothing about the call, with
+// whether each takes a value.
+var apiFlags = map[string]bool{
+	"--jq": true, "-q": true, "--template": true, "-t": true, "--header": true, "-H": true,
+	"--hostname": true, "--cache": true, "--preview": true, "-p": true, "--input": true,
+	"--silent": false, "--paginate": false, "--slurp": false, "--include": false, "-i": false, "--verbose": false,
+}
+
+func parseAPI(args []string) (op Operation, ok bool, err error) {
 	var method, path string
 	fields := map[string][]string{}
+	args = detach(args)
 	for i := 0; i < len(args); i++ {
-		next := func() (string, error) {
+		a, value, inline := args[i], "", false
+		if strings.HasPrefix(a, "--") {
+			a, value, inline = strings.Cut(a, "=")
+		}
+		takes, quiet := apiFlags[a]
+		carries := slices.Contains([]string{"-X", "--method", "-f", "-F", "--field", "--raw-field"}, a)
+		if (takes || carries) && !inline {
 			if i+1 >= len(args) {
-				return "", fmt.Errorf("gh api %s needs a value", args[i])
+				return op, true, fmt.Errorf("gh api %s needs a value", a)
 			}
 			i++
-			return args[i], nil
+			value = args[i]
 		}
-		switch a := args[i]; {
+		switch {
 		case a == "-X" || a == "--method":
-			v, err := next()
-			if err != nil {
-				return Operation{}, err
-			}
-			method = strings.ToUpper(v)
-		case a == "-f" || a == "-F" || a == "--field" || a == "--raw-field":
-			v, err := next()
-			if err != nil {
-				return Operation{}, err
-			}
-			k, v, _ := strings.Cut(v, "=")
+			method = strings.ToUpper(value)
+		case carries:
+			k, v, _ := strings.Cut(value, "=")
 			k = strings.TrimSuffix(k, "[]")
 			fields[k] = append(fields[k], v)
+		case quiet:
 		case strings.HasPrefix(a, "-"):
-			return Operation{}, fmt.Errorf("gh api has no option %s here: write only the method, the path and the fields", a)
+			return op, true, fmt.Errorf("gh api has no option %s", a)
 		case path == "":
-			path = "/" + strings.Trim(a, "/")
+			path, _, _ = strings.Cut("/"+strings.Trim(repoVar.ReplaceAllString(a, "{owner}/{repo}"), "/"), "?")
+			// repos/ is always followed by two names, so one variable holds both.
+			path = oneVar.ReplaceAllString(path, "/repos/{owner}/{repo}/issues")
 		default:
-			return Operation{}, fmt.Errorf("gh api: unexpected %q", a)
+			return op, true, fmt.Errorf("gh api: unexpected %q", a)
 		}
 	}
+	if !strings.Contains(path+"/", "/issues/") {
+		return op, false, nil
+	}
+	op, err = parseREST(method, path, fields)
+	return op, true, err
+}
+
+var oneVar = regexp.MustCompile(`^/repos/\$\{?\w+\}?/issues`)
+
+func parseREST(method, path string, fields map[string][]string) (Operation, error) {
 	if method == "" {
 		method = "GET"
 		if len(fields) > 0 {
@@ -376,6 +441,19 @@ func dedupe(in []Effect) []Effect {
 	for _, e := range in {
 		if !slices.Contains(out, e) {
 			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// detach parts a short option from a value written against it: -XPOST, -lbug.
+func detach(args []string) []string {
+	var out []string
+	for _, a := range args {
+		if len(a) > 2 && a[0] == '-' && a[1] != '-' {
+			out = append(out, a[:2], strings.TrimPrefix(a[2:], "="))
+		} else {
+			out = append(out, a)
 		}
 	}
 	return out

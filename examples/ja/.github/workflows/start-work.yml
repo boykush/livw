@@ -25,10 +25,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: gh issue edit --add-label in-progress --remove-label ready
-          # 誰が何をしているかを見えるようにする。
+          # livw: 誰が何をしているかを見えるようにする。
           gh issue edit "$NUMBER" --add-label in-progress --remove-label ready
 
-          # livw: gh issue develop
-          # ブランチ名の付け方をそろえる。
+          # livw: ブランチ名の付け方をそろえる。
           gh issue develop "$NUMBER"

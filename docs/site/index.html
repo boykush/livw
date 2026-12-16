@@ -28,8 +28,7 @@ jobs:
   triage:
     steps:
       - run: |
-          <b># livw: gh issue edit --add-label triage</b>
-          <b># Marks the issue as waiting to be read.</b>
+          <b># livw: Marks the issue as waiting to be read.</b>
           gh issue edit "$NUMBER" --add-label triage</pre>
     <div class="drawn">
       <span class="state new"><b>Opened</b></span><span class="down"></span>
@@ -39,15 +38,15 @@ jobs:
   </div>
 
   <div class="points">
-    <section><h2>One comment names the operation</h2><p>Write the gh, REST or GraphQL call a script makes after <code>livw:</code>, and the reason on the lines below. livw knows each operation by type, so a call it does not know stops the build instead of quietly going missing.</p></section>
+    <section><h2>Comments only say why</h2><p>livw reads what a script does from its <code>gh issue</code> and <code>gh api</code> calls. Nobody copies that into a comment, so the two cannot disagree. A call livw cannot read is shown as one, never guessed at.</p></section>
     <section><h2>Search workflows, find rules</h2><p>Look for a label, a command or a reason. The rules that match stay, and so do the lines between them.</p></section>
     <section><h2>Follow one kind of issue from open to close</h2><p>Choose bug, and only what can happen to a bug is left. livw works that out from each workflow's <code>if:</code>.</p></section>
-    <section><h2>See where the chain breaks</h2><p>What a workflow does with GITHUB_TOKEN starts no other workflow. livw draws those links as broken.</p></section>
+    <section><h2>See what leads to what</h2><p>Whether an operation starts the next workflow depends on the token it runs with. With a GitHub App token it does, and with GITHUB_TOKEN it does not. livw draws the two differently.</p></section>
   </div>
 
   <section class="start">
     <h2>Try it on your repository</h2>
-    <p>livw is a prototype, and follows issues and their comments for now. serve shows the site and reloads it as you edit, and check compares the comments with the scripts.</p>
+    <p>livw is a prototype, and follows issues and their comments for now. serve shows the site and reloads it as you edit, and check lists the operations with no reason written and the calls livw could not read.</p>
     <pre>livw serve -C path/to/repository
 livw check -C path/to/repository</pre>
   </section>
