@@ -76,12 +76,11 @@
   }
 
   function apply() {
-    var kind = field('kind'), on = field('on'), does = field('does');
+    var kind = field('kind'), on = field('on');
     var terms = fold(field('q')).split(/\s+/).filter(Boolean);
     var shown = rules.filter(function (r) {
       return (has(r, kind) || (!kind && !r.kinds.length)) &&
         (!on || r.in.some(function (p) { return p.event === on && has(p, kind); })) &&
-        (!does || r.does.some(function (d) { return d.kind === does; })) &&
         terms.every(function (t) { return r.folded.indexOf(t) !== -1; });
     });
     var g = build(shown, kind), name = '';
@@ -101,21 +100,21 @@
     document.getElementById('map-section').hidden = !shown.length;
     document.getElementById('around').hidden = !around;
     document.querySelector('#around b').textContent = name;
-    document.getElementById('clear').hidden = !(kind || on || does || terms.length || around);
+    document.getElementById('clear').hidden = !(kind || on || terms.length || around);
     drawGraph(g);
   }
 
   // The filters live in the address, so a narrowed view can be sent to someone.
   function save() {
     var q = new URLSearchParams();
-    ['q', 'kind', 'on', 'does'].forEach(function (k) { if (field(k)) q.set(k, field(k)); });
+    ['q', 'kind', 'on'].forEach(function (k) { if (field(k)) q.set(k, field(k)); });
     if (around) q.set('around', around);
     var s = q.toString();
     try { history.replaceState(null, '', location.pathname + (s ? '?' + s : '')); } catch (e) { /* a preview frame may refuse */ }
   }
 
   var query = new URLSearchParams(location.search);
-  ['q', 'kind', 'on', 'does'].forEach(function (k) { if (query.get(k) && form.elements[k]) form.elements[k].value = query.get(k); });
+  ['q', 'kind', 'on'].forEach(function (k) { if (query.get(k) && form.elements[k]) form.elements[k].value = query.get(k); });
   around = query.get('around') || '';
   form.addEventListener('input', function () { apply(); save(); });
   form.addEventListener('submit', function (e) { e.preventDefault(); });

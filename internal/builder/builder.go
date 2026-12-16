@@ -141,26 +141,16 @@ func (r *renderer) frame(root string, current *graph.Node) (frame, error) {
 	if f.Title == "" {
 		f.Title = r.source.Repo
 	}
-	all := r.facets()
+	facets, values := r.facets()
+	f.Facets = facets
 	for _, n := range r.graph.InOrder() {
 		c := r.card(n)
-		values := map[string][]string{}
-		for i := range all {
-			for _, v := range all[i].values(c) {
-				if v != "" && !strings.Contains(v, "$") && !slices.Contains(values[all[i].Name], v) {
-					values[all[i].Name] = append(values[all[i].Name], v)
-					all[i].count(v)
-				}
-			}
-		}
-		data, err := json.Marshal(values)
+		data, err := json.Marshal(values[n])
 		if err != nil {
 			return f, err
 		}
 		f.Items = append(f.Items, item{c.Key, c.Name, strings.Join(c.starts, " / "), c.Search, string(data), n == current})
 	}
-	// A property no workflow here touches is not offered.
-	f.Facets = slices.DeleteFunc(all, func(x facet) bool { return len(x.Options) == 0 })
 	return f, nil
 }
 
@@ -199,8 +189,8 @@ type eventWords struct {
 
 type lifecycleView struct {
 	frame
-	Kinds, Starts, Does []option
-	Data                template.JS
+	Kinds, Starts []option
+	Data          template.JS
 }
 
 func (r *renderer) lifecycle() (lifecycleView, error) {
@@ -220,7 +210,6 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 		_, name, _ := strings.Cut(k, ":")
 		v.Kinds = append(v.Kinds, option{Value: k, Text: name})
 	}
-	did := map[catalog.Kind]bool{}
 	for _, n := range r.graph.InOrder() {
 		c := r.card(n)
 		for _, p := range n.In {
@@ -236,15 +225,7 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 		for _, e := range n.Out {
 			word(e.Event)
 		}
-		for _, d := range c.Does {
-			did[d.Kind] = true
-		}
 		cards = append(cards, c)
-	}
-	for _, k := range catalog.Kinds {
-		if did[k] {
-			v.Does = append(v.Does, option{Value: string(k), Text: i18n.T(lang, "kind."+string(k))})
-		}
 	}
 	v.Data, err = script(map[string]any{"rules": cards, "events": events, "words": r.words()})
 	return v, err

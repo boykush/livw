@@ -128,6 +128,32 @@ func (e Expr) Asked(path string) []string {
 	return out
 }
 
+// Test is a property a condition looks at, and a value it looks for there.
+type Test struct{ Path, Value string }
+
+// Tests lists the words the condition compares a property with or looks for in
+// a list. A search through text, such as an issue's body, is not one.
+func (e Expr) Tests() []Test {
+	var out []Test
+	add := func(path string, values []string) {
+		for _, v := range values {
+			if t := (Test{path, v}); !slices.Contains(out, t) {
+				out = append(out, t)
+			}
+		}
+	}
+	e.walk(func(n *node) {
+		if n.op != "path" {
+			return
+		}
+		add(n.name, e.Compared(n.name))
+		if strings.Contains(n.name, ".*") {
+			add(n.name, e.Asked(n.name))
+		}
+	})
+	return out
+}
+
 // Calls says whether the condition calls a function, such as always().
 func (e Expr) Calls(name string) bool {
 	found := false
