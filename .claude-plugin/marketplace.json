@@ -1,0 +1,12 @@
+{
+  "name": "livw-claude-code-plugins",
+  "owner": {
+    "name": "boykush"
+  },
+  "plugins": [
+    {
+      "name": "livw",
+      "source": "./plugins/livw"
+    }
+  ]
+}

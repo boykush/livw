@@ -1,6 +1,8 @@
 # livw
 
-Living Workflow: the rules your team works by, read from the GitHub Actions workflows that carry them out.
+A living Definition of Workflow, read from your GitHub Actions.
+
+[Site](https://boykush.github.io/livw/) | [日本語](https://boykush.github.io/livw/ja/) | [Demo](https://boykush.github.io/livw/demo/)
 
 livw turns `.github/workflows` into a static site. Each workflow is one rule. The site shows what starts it, what it does to an issue and why, and how the rules lead from one to the next.
 
@@ -12,12 +14,19 @@ This is a prototype. It follows `issues` and `issue_comment`.
 gh issue edit "$NUMBER" --add-label triage
 ```
 
-The first line names the operation, and the lines below say what it is for. `livw --help` describes the form, [annotate-workflow](skills/annotate-workflow/SKILL.md) is the skill that has a coding agent write it, and [internal/catalog](internal/catalog) is the list of operations and events livw knows.
+The first line names the operation, and the lines below say what it is for. `livw --help` describes the form, [annotate-workflow](plugins/livw/skills/annotate-workflow/SKILL.md) is the skill that has a coding agent write it, and [internal/catalog](internal/catalog) is the list of operations and events livw knows.
 
 ## Try it
 
 ```bash
 go run . serve -C examples/en
+```
+
+To give your coding agent the skill:
+
+```
+/plugin marketplace add boykush/livw
+/plugin install livw@livw-claude-code-plugins
 ```
 
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.

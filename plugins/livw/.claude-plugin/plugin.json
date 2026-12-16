@@ -1,0 +1,9 @@
+{
+  "name": "livw",
+  "version": "0.1.0",
+  "description": "Write and review the livw comments that turn GitHub Actions workflows into a team's Definition of Workflow",
+  "author": {
+    "name": "boykush"
+  },
+  "repository": "https://github.com/boykush/livw"
+}

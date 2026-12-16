@@ -9,8 +9,8 @@ var root, outDir string
 
 var rootCmd = &cobra.Command{
 	Use:   "livw",
-	Short: "Living Workflow - The rules your team works by, read from the workflows that carry them out.",
-	Long: `Living Workflow - The rules your team works by, read from the workflows that carry them out.
+	Short: "Living Workflow - A living Definition of Workflow, read from your GitHub Actions.",
+	Long: `Living Workflow - A living Definition of Workflow, read from your GitHub Actions.
 
 A comment in a script names the GitHub operation it runs, and the lines below
 it say what for:

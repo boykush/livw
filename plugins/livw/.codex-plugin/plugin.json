@@ -1,0 +1,28 @@
+{
+  "name": "livw",
+  "version": "0.1.0",
+  "description": "Write and review the livw comments that turn GitHub Actions workflows into a team's Definition of Workflow",
+  "author": {
+    "name": "boykush"
+  },
+  "homepage": "https://boykush.github.io/livw/",
+  "repository": "https://github.com/boykush/livw",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "livw",
+    "shortDescription": "Annotate workflows for livw",
+    "longDescription": "Write and review the livw comments that turn GitHub Actions workflows into a team's Definition of Workflow",
+    "developerName": "boykush",
+    "category": "Engineering",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://boykush.github.io/livw/",
+    "defaultPrompt": [
+      "Annotate this workflow for livw"
+    ],
+    "screenshots": []
+  }
+}
