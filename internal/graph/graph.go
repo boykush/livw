@@ -69,6 +69,7 @@ type Node struct {
 type Graph struct {
 	Nodes []*Node
 	Kinds []string // "label:bug", "type:Bug"
+	kinds config.Kinds
 }
 
 // Link is another workflow reached through an event.
@@ -93,10 +94,10 @@ var argPath = map[string]string{
 
 // Build joins the workflows that are about issues.
 func Build(flows []*workflow.Workflow, kinds config.Kinds) *Graph {
-	g := &Graph{Kinds: kindIDs(flows, kinds)}
+	g := &Graph{Kinds: kindIDs(flows, kinds), kinds: kinds}
 	for _, w := range flows {
 		if w.AboutIssues() {
-			g.Nodes = append(g.Nodes, g.node(w, kinds))
+			g.Nodes = append(g.Nodes, g.node(w))
 		}
 	}
 	return g
@@ -143,8 +144,8 @@ type path struct {
 	token   workflow.Token
 }
 
-func (g *Graph) node(w *workflow.Workflow, kinds config.Kinds) *Node {
-	n := &Node{Flow: w}
+func (g *Graph) node(w *workflow.Workflow) *Node {
+	n, kinds := &Node{Flow: w}, g.kinds
 	var paths []path
 	for _, j := range w.Jobs {
 		acts := false
@@ -184,6 +185,46 @@ func (g *Graph) node(w *workflow.Workflow, kinds config.Kinds) *Node {
 		}
 	}
 	return n
+}
+
+// Job is the part of a node that one of its jobs makes up.
+func (g *Graph) Job(n *Node, j *workflow.Job) *Node {
+	w := *n.Flow
+	w.Jobs = []*workflow.Job{j}
+	return g.node(&w)
+}
+
+// InOrder lists the workflows as an issue meets them: from the ones a new issue
+// starts, step by step, and then those no chain of events leads to.
+func (g *Graph) InOrder() []*Node {
+	var out []*Node
+	follow := func(n *Node) {
+		queue := []*Node{n}
+		for len(queue) > 0 {
+			n, queue = queue[0], queue[1:]
+			if slices.Contains(out, n) {
+				continue
+			}
+			out = append(out, n)
+			for _, e := range n.Out {
+				if e.Starts == StartsNo {
+					continue
+				}
+				for _, l := range append(g.Next(e), g.Waiting(e)...) {
+					queue = append(queue, l.Node)
+				}
+			}
+		}
+	}
+	for _, n := range g.Nodes {
+		if slices.ContainsFunc(n.In, func(p Port) bool { return p.Event == "issues.opened" }) {
+			follow(n)
+		}
+	}
+	for _, n := range g.Nodes {
+		follow(n)
+	}
+	return out
 }
 
 func labeled(label string) Port { return Port{Event: "issues.labeled", Arg: label} }

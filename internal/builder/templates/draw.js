@@ -1,111 +1,9 @@
-// Narrows the rules, and draws the lifecycle of whatever is left.
+// Draws a graph of states and workflows into #map.
 (function () {
-  var rules = LIVW.rules, events = LIVW.events, words = LIVW.words;
-  var form = document.getElementById('filters');
+  var words = LIVW.words;
   var map = document.getElementById('map');
   var zoom = document.getElementById('zoom');
-  var fit = true, around = '';
-  var fold = function (s) { return s.normalize('NFKC').toLowerCase(); };
-  rules.forEach(function (r) { r.folded = fold(r.search); r.in = r.in || []; r.from = r.from || []; r.out = r.out || []; r.does = r.does || []; r.kinds = r.kinds || []; });
-
-  function idOf(p) { return p.arg ? p.event + ':' + p.arg : p.event; }
-  function field(name) { return form.elements[name] ? form.elements[name].value : ''; }
-  function has(p, kind) { return p.kinds.indexOf(kind) !== -1; }
-
-  // Mirrors meets in internal/graph: a rule that names no label starts on any.
-  function meets(from, to) {
-    var all = to.event.slice(-2) === '.*' && from.event.indexOf(to.event.slice(0, -1)) === 0;
-    return (from.event === to.event || all) && !(to.arg && from.arg !== to.arg);
-  }
-
-  // build gives the states and rules to draw, and the lines between them.
-  function build(shown, kind) {
-    var nodes = {}, edges = [], seen = {};
-    function state(p) {
-      var id = 's ' + idOf(p);
-      return nodes[id] || (nodes[id] = { id: id, port: p, outside: true });
-    }
-    function link(from, to, how, aside) {
-      var key = from.id + '>' + to.id;
-      if (seen[key]) { if (how === 'yes') seen[key].how = how; return; }
-      edges.push(seen[key] = { from: from, to: to, how: how, aside: aside || how === 'no' });
-    }
-    shown.forEach(function (r) {
-      nodes['r ' + r.key] = { id: 'r ' + r.key, rule: r };
-      r.in.forEach(function (p) { if (has(p, kind)) link(state(p), nodes['r ' + r.key], 'yes'); });
-    });
-    shown.forEach(function (r) {
-      r.from.forEach(function (p) { if (has(p, kind)) link(state(p), nodes['r ' + r.key], 'from'); });
-    });
-    var ins = [];
-    shown.forEach(function (r) { r.in.forEach(function (p) { if (has(p, kind)) ins.push({ port: p, rule: r }); }); });
-    shown.forEach(function (r) {
-      r.out.forEach(function (e) {
-        if (!has(e, kind)) return;
-        var next = ins.filter(function (i) { return meets(e, i.port); });
-        if (!e.state && (!next.length || e.starts === 'no')) return;
-        var s = state(e);
-        if (e.starts !== 'no') s.outside = false;
-        // A workflow opening an issue starts another life, not the next step of this one.
-        link(nodes['r ' + r.key], s, next.length ? e.starts : 'yes', e.event === 'issues.opened');
-        next.forEach(function (i) { link(s, nodes['r ' + i.rule.key], 'yes'); });
-      });
-    });
-    return { nodes: Object.keys(nodes).map(function (k) { return nodes[k]; }), edges: edges };
-  }
-
-  // reach keeps what leads to a node and what follows from it, stopping where a
-  // workflow would not start.
-  function reach(g, id) {
-    var keep = {};
-    [['from', 'to'], ['to', 'from']].forEach(function (d) {
-      var queue = [id], seen = {};
-      seen[id] = keep[id] = true;
-      while (queue.length) {
-        var at = queue.shift();
-        g.edges.forEach(function (e) {
-          if (e[d[0]].id !== at || e.how === 'no' || seen[e[d[1]].id]) return;
-          seen[e[d[1]].id] = keep[e[d[1]].id] = true;
-          queue.push(e[d[1]].id);
-        });
-      }
-    });
-    return keep;
-  }
-
-  function apply() {
-    var kind = field('kind'), on = field('on'), does = field('does');
-    var terms = fold(field('q')).split(/\s+/).filter(Boolean);
-    var shown = rules.filter(function (r) {
-      return (has(r, kind) || (!kind && !r.kinds.length)) &&
-        (!on || r.in.some(function (p) { return p.event === on && has(p, kind); })) &&
-        (!does || r.does.some(function (d) { return d.kind === does; })) &&
-        terms.every(function (t) { return r.folded.indexOf(t) !== -1; });
-    });
-    var g = build(shown, kind), name = '';
-    if (around) {
-      var at = g.nodes.filter(function (n) { return n.id === around; })[0];
-      if (at) {
-        var keep = reach(g, around);
-        shown = shown.filter(function (r) { return keep['r ' + r.key]; });
-        g.nodes = g.nodes.filter(function (n) { return keep[n.id]; });
-        g.edges = g.edges.filter(function (e) { return keep[e.from.id] && keep[e.to.id]; });
-        name = at.rule ? at.rule.name : at.port.arg || events[at.port.event].text;
-      } else {
-        around = '';
-      }
-    }
-    var keys = {};
-    shown.forEach(function (r) { keys[r.key] = true; });
-    document.querySelectorAll('[data-rule]').forEach(function (el) { el.hidden = !keys[el.dataset.rule]; });
-    document.getElementById('count').textContent = shown.length;
-    document.getElementById('none').hidden = shown.length > 0;
-    document.getElementById('map-section').hidden = document.getElementById('rules-section').hidden = !shown.length;
-    document.getElementById('around').hidden = !around;
-    document.querySelector('#around b').textContent = name;
-    document.getElementById('clear').hidden = !(kind || on || does || terms.length || around);
-    draw(g);
-  }
+  var fit = true, last;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -114,33 +12,30 @@
     return n;
   }
 
+  // box makes the element for a node: { type, title, small, tone, code, href,
+  // does, people, pressed, press }.
   function box(n) {
-    var b;
-    if (n.rule) {
-      b = el('a', 'node rule');
-      b.href = 'rule/' + encodeURIComponent(n.rule.key) + '.html';
-      b.append(el('b', '', n.rule.name));
-      n.rule.does.slice(0, 4).forEach(function (d) {
-        var row = el('span', 'does tone-' + d.tone), text = el('span', '', d.text + ' ');
-        if (d.arg) text.append(el('code', '', d.arg));
-        row.append(el('i'), text);
-        b.append(row);
-      });
-      return b;
+    var b = el(n.href ? 'a' : n.press ? 'button' : 'div', 'node ' + n.type + (n.tone ? ' tone-' + n.tone : ''));
+    if (n.href) b.href = n.href;
+    if (n.press) {
+      b.type = 'button';
+      b.setAttribute('aria-pressed', !!n.pressed);
+      b.addEventListener('click', n.press);
     }
-    var ev = events[n.port.event], issue = /^issue/.test(n.port.event);
-    b = el('button', 'node state tone-' + ev.tone);
-    b.type = 'button';
-    b.setAttribute('aria-pressed', around === n.id);
-    b.title = n.port.event;
-    b.append(el('b', '', n.port.arg || ev.text));
-    if (n.port.arg) b.append(el('small', '', ev.text));
-    if (n.outside && issue) {
+    if (n.code) b.title = n.code;
+    b.append(el('b', '', n.title));
+    if (n.small) b.append(el('small', '', n.small));
+    (n.does || []).forEach(function (d) {
+      var row = el('span', 'does tone-' + d.tone), text = el('span', '', d.text + ' ');
+      if (d.arg) text.append(el('code', '', d.arg));
+      row.append(el('i'), text);
+      b.append(row);
+    });
+    if (n.people) {
       var who = el('span', 'person');
       who.title = words.outside;
       b.append(who);
     }
-    b.addEventListener('click', function () { around = around === n.id ? '' : n.id; apply(); save(); });
     return b;
   }
 
@@ -153,7 +48,8 @@
     g.edges.forEach(function (e) { e.back = false; if (!e.aside) { out[e.from.id].push(e); fed[e.to.id] = true; } });
     function visit(n) {
       mark[n.id] = 1;
-      out[n.id].forEach(function (e) {
+      // Last first, since each visit puts its nodes in front of the ones before.
+      out[n.id].slice().reverse().forEach(function (e) {
         e.back = mark[e.to.id] === 1;
         if (!mark[e.to.id]) visit(e.to);
       });
@@ -161,7 +57,7 @@
       order.unshift(n);
     }
     g.nodes.slice().sort(function (a, b) {
-      function rank(n) { return n.id === 's issues.opened' ? 0 : !fed[n.id] ? 1 : 2; }
+      function rank(n) { return n.id === 'state issues.opened' ? 0 : !fed[n.id] ? 1 : 2; }
       return rank(a) - rank(b);
     }).forEach(function (n) { if (!mark[n.id]) visit(n); });
 
@@ -260,7 +156,10 @@
     return n;
   }
 
-  function draw(g) {
+  // draw puts a graph on the page: { nodes, edges }, where an edge is
+  // { from, to, how, aside } and an aside line does not count as a step onward.
+  window.drawGraph = function (g) {
+    last = g;
     map.textContent = '';
     map.classList.remove('hover');
     if (!g.nodes.length) return;
@@ -318,7 +217,7 @@
     });
     document.querySelector('[data-legend="outside"]').hidden = !map.querySelector('.person');
     scale(canvas, size);
-  }
+  };
 
   // Below this a box cannot be read, so a wide map scrolls instead.
   var SMALLEST = 0.6;
@@ -334,28 +233,19 @@
     zoom.textContent = fit ? words.full : words.fit;
   }
 
-  // The filters live in the address, so a narrowed view can be sent to someone.
-  function save() {
-    var q = new URLSearchParams();
-    ['q', 'kind', 'on', 'does'].forEach(function (k) { if (field(k)) q.set(k, field(k)); });
-    if (around) q.set('around', around);
-    var s = q.toString();
-    try { history.replaceState(null, '', location.pathname + (s ? '?' + s : '')); } catch (e) { /* a preview frame may refuse */ }
-  }
-
-  var query = new URLSearchParams(location.search);
-  ['q', 'kind', 'on', 'does'].forEach(function (k) { if (query.get(k) && form.elements[k]) form.elements[k].value = query.get(k); });
-  around = query.get('around') || '';
-  form.addEventListener('input', function () { apply(); save(); });
-  form.addEventListener('submit', function (e) { e.preventDefault(); });
-  document.getElementById('clear').addEventListener('click', function () { form.reset(); around = ''; apply(); save(); });
-  document.querySelectorAll('[data-around]').forEach(function (b) {
-    b.addEventListener('click', function () { around = 'r ' + b.dataset.around; apply(); save(); map.scrollIntoView({ block: 'center' }); });
-  });
-  zoom.addEventListener('click', function () { fit = !fit; apply(); });
+  function again() { if (last) drawGraph(last); }
+  zoom.addEventListener('click', function () { fit = !fit; again(); });
   var width = 0;
-  window.addEventListener('resize', function () { if (width !== innerWidth) { width = innerWidth; apply(); } });
+  window.addEventListener('resize', function () { if (width !== innerWidth) { width = innerWidth; again(); } });
   // Tailwind's script restyles the page once it has run, which moves the text.
-  window.addEventListener('load', function () { setTimeout(apply, 60); });
-  apply();
+  window.addEventListener('load', function () { setTimeout(again, 60); });
+
+  if (LIVW.picture) {
+    var byID = {};
+    LIVW.picture.boxes.forEach(function (b) { byID[b.id] = b; });
+    drawGraph({
+      nodes: LIVW.picture.boxes,
+      edges: (LIVW.picture.lines || []).map(function (l) { return { from: byID[l.from], to: byID[l.to], how: l.how }; })
+    });
+  }
 })();

@@ -206,7 +206,7 @@ func show(args []string) string {
 		if rs := []rune(a); len(rs) > 48 {
 			a = string(rs[:47]) + "…"
 		}
-		if a == "" || strings.ContainsAny(a, " ") {
+		if a == "" || strings.ContainsAny(a, " <>|&;*") {
 			a = `"` + a + `"`
 		}
 		out = append(out, a)

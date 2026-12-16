@@ -3,7 +3,6 @@ package builder
 
 import (
 	"embed"
-	"encoding/json"
 	"errors"
 	"html/template"
 	"os"
@@ -19,7 +18,7 @@ import (
 	"github.com/boykush/livw/internal/workflow"
 )
 
-//go:embed templates/*.html templates/livw.css templates/livw.js
+//go:embed templates/*.html templates/*.css templates/*.js
 var files embed.FS
 
 // Builder turns the workflows under Root into a site at OutDir.
@@ -73,7 +72,7 @@ func (r *renderer) render() error {
 	if err := os.MkdirAll(filepath.Join(r.out, "rule"), 0o755); err != nil {
 		return err
 	}
-	for _, name := range []string{"livw.css", "livw.js"} {
+	for _, name := range []string{"livw.css", "draw.js", "list.js", "map.js"} {
 		data, err := files.ReadFile("templates/" + name)
 		if err != nil {
 			return err
@@ -93,11 +92,17 @@ func (r *renderer) render() error {
 	if err != nil {
 		return err
 	}
-	if err := write("index.html", "index.html", index); err != nil {
-		return err
+	for _, page := range []string{"index.html", "map.html"} {
+		if err := write(page, page, index); err != nil {
+			return err
+		}
 	}
 	for _, n := range r.graph.Nodes {
-		if err := write(filepath.Join("rule", n.Flow.Key+".html"), "rule.html", r.rule(n)); err != nil {
+		rule, err := r.rule(n)
+		if err != nil {
+			return err
+		}
+		if err := write(filepath.Join("rule", n.Flow.Key+".html"), "rule.html", rule); err != nil {
 			return err
 		}
 	}
@@ -122,7 +127,7 @@ type doing struct {
 	Arg  string       `json:"arg,omitempty"`
 }
 
-// card is a rule in the list and a box on the map, which the script draws.
+// card is a workflow in the list and a box on the map, which the script draws.
 type card struct {
 	Key     string       `json:"key"`
 	Name    string       `json:"name"`
@@ -162,7 +167,7 @@ func (r *renderer) index() (indexView, error) {
 		v.Kinds = append(v.Kinds, option{k, name})
 	}
 	did := map[catalog.Kind]bool{}
-	for _, n := range r.graph.Nodes {
+	for _, n := range r.graph.InOrder() {
 		c := r.card(n)
 		for _, p := range n.In {
 			word(p.Event)
@@ -187,15 +192,18 @@ func (r *renderer) index() (indexView, error) {
 			v.Does = append(v.Does, option{string(k), i18n.T(lang, "kind."+string(k))})
 		}
 	}
-	// json.Marshal escapes < and >, so the data cannot close its script element.
-	data, err := json.Marshal(map[string]any{
-		"rules": v.Cards, "events": events,
-		"words": map[string]string{
-			"outside": i18n.T(lang, "map.outside"), "fit": i18n.T(lang, "map.fit"), "full": i18n.T(lang, "map.full"),
-		},
-	})
-	v.Data = template.JS(data)
+	var err error
+	v.Data, err = script(map[string]any{"rules": v.Cards, "events": events, "words": r.words()})
 	return v, err
+}
+
+// words are the ones the drawing script writes.
+func (r *renderer) words() map[string]string {
+	out := map[string]string{}
+	for _, k := range []string{"outside", "fit", "full"} {
+		out[k] = i18n.T(r.cfg.Lang, "map."+k)
+	}
+	return out
 }
 
 func (r *renderer) card(n *graph.Node) card {
@@ -248,93 +256,49 @@ func (r *renderer) doing(e catalog.Effect) doing {
 	return doing{e.Kind, catalog.SpecOf(e.Kind).Tone, i18n.T(r.cfg.Lang, "kind."+string(e.Kind)), e.Arg}
 }
 
-type linkView struct{ Name, Href string }
-
-type triggerView struct {
-	startView
-	Crons  []string
-	Before []linkView
-	People bool
-}
-
-type nextView struct {
-	startView
-	Links  []linkView
-	Waits  []linkView
-	Starts graph.Starts
-}
-
 type actionView struct {
-	Step, If, Purpose, Raw string
-	Surface                catalog.Surface
-	Href                   string
-	Line                   int
+	If, Purpose, Raw, Href string
 	Unread, Unsaid         bool
 	Does                   []doing
-	Next                   []nextView
+	// Stops are the workflows its token keeps from starting, and Unsure those
+	// it may or may not start.
+	Stops, Unsure []string
 }
 
 type jobView struct {
-	Name    string
-	If      string
-	Actions []actionView
+	ID, Name, If string
+	Actions      []actionView
 }
 
 type ruleView struct {
-	Title, Name, Purpose, File, Href string
-	Triggers                         []triggerView
-	From                             []startView
-	Jobs                             []jobView
+	Title, Key, Name, Purpose, File, Href string
+	Jobs                                  []jobView
+	Data                                  template.JS
 }
 
-func (r *renderer) rule(n *graph.Node) ruleView {
+func (r *renderer) rule(n *graph.Node) (ruleView, error) {
 	w := n.Flow
-	v := ruleView{Title: r.title(), Name: w.Name, Purpose: w.Purpose, File: w.File, Href: r.source.file(w.File)}
-	for _, p := range n.In {
-		t := triggerView{startView: r.start(p)}
-		_, t.People = catalog.IssueEvents[strings.Split(p.Event, ".")[0]]
-		for _, l := range r.graph.Before(p) {
-			if l.Starts != graph.StartsNo {
-				t.Before = append(t.Before, linkView{l.Node.Flow.Name, l.Node.Flow.Key + ".html"})
-			}
-		}
-		for _, trig := range w.Triggers {
-			if trig.Event == p.Event {
-				t.Crons = trig.Crons
-			}
-		}
-		v.Triggers = append(v.Triggers, t)
-	}
-	for _, p := range n.From {
-		if !slices.ContainsFunc(n.In, func(in graph.Port) bool { return in.ID() == p.ID() }) {
-			v.From = append(v.From, r.start(p))
-		}
-	}
+	v := ruleView{Title: r.title(), Key: w.Key, Name: w.Name, Purpose: w.Purpose, File: w.File, Href: r.source.file(w.File)}
 	for _, j := range w.Jobs {
-		jv := jobView{Name: j.Name, If: j.If}
+		jv := jobView{ID: j.ID, Name: j.Name, If: j.If}
 		for _, s := range j.Steps {
 			for _, a := range s.Actions {
-				av := actionView{Step: s.Name, If: s.If, Purpose: a.Purpose, Raw: a.Raw, Surface: a.Op.Surface, Line: a.Line,
-					Unread: a.Unread, Unsaid: a.Writes() && a.Purpose == "", Does: r.does(a)}
-				if href := r.source.file(w.File); href != "" {
-					av.Href = href + "#L" + strconv.Itoa(a.Line)
+				av := actionView{If: s.If, Purpose: a.Purpose, Raw: a.Raw, Unread: a.Unread, Unsaid: a.Writes() && a.Purpose == "", Does: r.does(a)}
+				if v.Href != "" {
+					av.Href = v.Href + "#L" + strconv.Itoa(a.Line)
 				}
 				for _, e := range a.Op.Effects {
 					emit, ok := graph.EmitOf(e, s.Token)
 					if !ok {
 						continue
 					}
-					nv := nextView{startView: r.start(emit.Port), Starts: emit.Starts}
 					for _, l := range r.graph.Next(emit) {
-						nv.Links = append(nv.Links, linkView{l.Node.Flow.Name, l.Node.Flow.Key + ".html"})
-					}
-					for _, l := range r.graph.Waiting(emit) {
-						if link := (linkView{l.Node.Flow.Name, l.Node.Flow.Key + ".html"}); !slices.Contains(nv.Links, link) {
-							nv.Waits = append(nv.Waits, link)
+						switch l.Starts {
+						case graph.StartsNo:
+							av.Stops = append(av.Stops, l.Node.Flow.Name)
+						case graph.StartsUnknown:
+							av.Unsure = append(av.Unsure, l.Node.Flow.Name)
 						}
-					}
-					if len(nv.Links) > 0 || emit.State {
-						av.Next = append(av.Next, nv)
 					}
 				}
 				jv.Actions = append(jv.Actions, av)
@@ -342,7 +306,9 @@ func (r *renderer) rule(n *graph.Node) ruleView {
 		}
 		v.Jobs = append(v.Jobs, jv)
 	}
-	return v
+	var err error
+	v.Data, err = script(map[string]any{"picture": r.picture(n), "words": r.words()})
+	return v, err
 }
 
 // Inputs are the paths an edit reaches the site through.
