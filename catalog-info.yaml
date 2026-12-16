@@ -1,0 +1,25 @@
+# This repository's entity in boykush's Backstage catalog, found on main by its
+# GitHub discovery (boykush/infrastructure-as-code's applications/backstage/).
+# How an entity is written — which edges to draw, what a tag means — is set in
+# the skill catalog-entity (boykush/backstage-app's plugin catalog-remote-mcp).
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: livw
+  description: >-
+    GitHub Actions の workflow を読み、チームの Definition of Workflow として見せる静的サイトを作る CLI
+  links:
+    - url: https://boykush.github.io/livw/
+      title: ドキュメント
+      icon: docs
+  tags:
+    - go
+spec:
+  type: repository
+  lifecycle: experimental
+  owner: user:boykush
+  system: product
+  dependsOn:
+    - component:adr
+    - component:workflows
+    - resource:github-pages
