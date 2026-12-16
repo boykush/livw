@@ -156,6 +156,10 @@ func TestBuild(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// html/template rewrites the value of an attribute it takes for a script.
+		if page != "map.html" && !strings.Contains(string(html), `data-trigger="issues.*"`) {
+			t.Errorf("%s does not say what starts the workflow", page)
+		}
 		if strings.Contains(string(html), "</script><b>") {
 			t.Errorf("%s carries a workflow's name as markup", page)
 		}

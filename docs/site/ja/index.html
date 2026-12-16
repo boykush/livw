@@ -15,12 +15,12 @@
 </div></header>
 <main class="wrap">
   <h1>ワークフローは、もうチームのルールになっている。</h1>
-  <p class="lead">GitHub Actions から読み取る、生きた Definition of Workflow。livw は .github/workflows からサイトを作ります。1つのワークフローが1つのルールです。何をきっかけに、Issue に何をするのか、それはなぜかを読めます。</p>
+  <p class="lead">GitHub Actions から読み取る、生きた Definition of Workflow。livw は .github/workflows からサイトを作ります。1つのワークフローが1つのルールです。トリガー、アクション、目的が分かります。</p>
   <a class="btn" href="demo/index.html">デモを開く</a>
 
   <div class="specimen">
-<pre><b># 読んでいない Issue には着手しない。</b>
-name: 新しい Issue はトリアージから始める
+<pre><b># 未読の Issue に着手しない。</b>
+name: 新規 Issue のトリアージ
 on:
   issues:
     types: [opened, reopened]
@@ -28,19 +28,19 @@ jobs:
   triage:
     steps:
       - run: |
-          <b># livw: まだ誰も読んでいないことを示す。</b>
+          <b># livw: 未読を区別する。</b>
           gh issue edit "$NUMBER" --add-label triage</pre>
     <div class="drawn">
-      <span class="state new"><b>作成された</b></span><span class="down"></span>
-      <div class="box"><b>新しい Issue はトリアージから始める</b><p>読んでいない Issue には着手しない。</p><div>ラベルを付ける <code>triage</code></div></div><span class="down"></span>
-      <span class="state"><b>triage</b>ラベルが付いた</span>
+      <span class="state new"><b>Issue 作成</b></span><span class="down"></span>
+      <div class="box"><b>新規 Issue のトリアージ</b><p>未読の Issue に着手しない。</p><div>ラベル追加 <code>triage</code></div></div><span class="down"></span>
+      <span class="state"><b>triage</b></span>
     </div>
   </div>
 
   <div class="points">
     <section><h2>コメントには「なぜ」だけを書く</h2><p>何をしているかは、livw が <code>gh issue</code> と <code>gh api</code> の呼び出しから読み取ります。同じことをコメントに書き写さないので、食い違いません。読み取れない呼び出しは、推測せずにそう表示します。</p></section>
     <section><h2>ワークフローを探せば、ルールが見つかる</h2><p>ラベル、コマンド、目的の言葉で検索できます。開くと、そのワークフローが Issue をどの状態からどこへ進めるかが、1枚の図で分かります。</p></section>
-    <section><h2>1種類の Issue を、作成から完了まで追う</h2><p>全体の流れで bug を選ぶと、バグに起こりうることだけが残ります。各ワークフローの <code>if:</code> から判定しています。</p></section>
+    <section><h2>1種類の Issue を、作成から完了まで追う</h2><p>ライフサイクルで bug を選ぶと、バグに起こりうることだけが残ります。各ワークフローの <code>if:</code> から判定しています。</p></section>
     <section><h2>次につながるかどうかも見える</h2><p>操作が次のワークフローを起動するかは、どのトークンで動かすかで変わります。GitHub App のトークンならつながり、GITHUB_TOKEN なら途切れます。livw はその違いを線で描き分けます。</p></section>
   </div>
 

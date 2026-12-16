@@ -10,11 +10,11 @@ livw draws a team's rules from its workflows. It reads what a script does from t
 ## The form
 
 ```yaml
-# Nobody starts on an issue that has not been read.   <- why the rule exists
-name: Triage every new issue                          # <- the rule, as a sentence
+# Nothing starts unread.   <- why the rule exists, in one short sentence
+name: Issue triage         # <- the rule, as a short noun phrase
 ...
       - run: |
-          # livw: Marks the issue as waiting to be read.
+          # livw: Tells unread issues apart.
           gh issue edit "$NUMBER" --add-label triage
 ```
 
@@ -25,7 +25,7 @@ name: Triage every new issue                          # <- the rule, as a senten
 Name the operation in brackets only where livw cannot read it:
 
 ```js
-// livw[gh issue edit --add-label triage]: Marks the issue as waiting to be read.
+// livw[gh issue edit --add-label triage]: Tells unread issues apart.
 await markUnread(issue);
 ```
 
@@ -35,9 +35,9 @@ await markUnread(issue);
 
 ## The purpose
 
-Say why the team does this, not what the call does: livw already draws that. "Adds the triage label" says nothing new. "Marks the issue as waiting to be read" does. If neither the code nor its history tells you why, ask. Do not make up a reason.
+Say why the team does this, not what the call does: livw already draws that. "Adds the triage label" says nothing new. "Tells unread issues apart" does. If neither the code nor its history tells you why, ask. Do not make up a reason.
 
-Write it in the language the workflow's other comments are in.
+Keep it to one short sentence, since the site shows it in a table cell. Name jobs after the case they handle, such as "No steps". Write it in the language the workflow's other comments are in.
 
 ## One workflow, one transition
 

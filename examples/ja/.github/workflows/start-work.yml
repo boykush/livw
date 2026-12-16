@@ -1,5 +1,5 @@
-# 担当者になることが着手の合図。別のボードを更新する必要はない。
-name: 担当者が付いたら着手とみなす
+# 担当者の割り当てを着手とみなす。
+name: 担当者割り当てによる着手
 on:
   issues:
     types: [assigned]
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   start:
-    name: 着手する
+    name: 着手
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -19,14 +19,14 @@ jobs:
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-      - name: 進行中にする
+      - name: 進行中
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: 誰が何をしているかを見えるようにする。
+          # livw: 作業中の Issue と担当者を可視化する。
           gh issue edit "$NUMBER" --add-label in-progress --remove-label ready
 
-          # livw: ブランチ名の付け方をそろえる。
+          # livw: ブランチの命名をそろえる。
           gh issue develop "$NUMBER"

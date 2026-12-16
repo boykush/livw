@@ -140,6 +140,10 @@ func (r *renderer) state(port graph.Port) box {
 	b := box{ID: "state " + port.ID(), Type: "state", Title: i18n.Event(r.cfg.Lang, port.Event), Tone: catalog.ToneOf(port.Event), Code: port.Event}
 	if port.Arg != "" {
 		b.Title, b.Small = port.Arg, b.Title
+		// A label on an issue is the state itself, so its name says it all.
+		if port.Event == "issues.labeled" {
+			b.Small = ""
+		}
 	}
 	return b
 }

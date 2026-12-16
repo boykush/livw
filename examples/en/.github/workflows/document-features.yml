@@ -1,5 +1,5 @@
-# A feature is finished when people can read how to use it, so closing one opens the issue to document it.
-name: Document every feature we ship
+# A feature is done once it is documented.
+name: Docs follow-up
 on:
   issues:
     types: [closed]
@@ -19,7 +19,7 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
-            // livw[gh api -X POST repos/{owner}/{repo}/issues -f labels[]=docs]: Uses GITHUB_TOKEN on purpose: the follow-up is already understood, so it skips triage.
+            // livw[gh api -X POST repos/{owner}/{repo}/issues -f labels[]=docs]: Already understood, so it skips triage: GITHUB_TOKEN starts nothing.
             await github.rest.issues.create({
               ...context.repo,
               title: `Docs: ${context.payload.issue.title}`,

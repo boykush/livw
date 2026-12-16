@@ -1,5 +1,5 @@
-# We do not keep issues we cannot act on. Two weeks without an answer closes one.
-name: Close issues that went silent
+# Issues nobody can act on do not pile up.
+name: Silent issue cleanup
 on:
   schedule:
     - cron: "0 0 * * 1-5"
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   close:
-    name: Two weeks without an answer
+    name: Silent for two weeks
     runs-on: ubuntu-latest
     steps:
       - id: app-token
@@ -24,9 +24,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           since=$(date -d '14 days ago' +%F)
-          # livw: Only the ones waiting on their reporter, untouched for two weeks.
+          # livw: Only those waiting on their reporter, untouched for two weeks.
           gh issue list --label needs-info --search "updated:<$since" --json number --jq '.[].number' |
             while read -r number; do
-              # livw: Keeps the open list down to what the team can work on.
+              # livw: Keeps the open list down to what can be worked on.
               gh issue close "$number" --reason "not planned"
             done

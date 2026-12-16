@@ -26,9 +26,8 @@
     b.append(el('b', '', n.title));
     if (n.small) b.append(el('small', '', n.small));
     (n.does || []).forEach(function (d) {
-      var row = el('span', 'does tone-' + d.tone), text = el('span', '', d.text + ' ');
-      if (d.arg) text.append(el('code', '', d.arg));
-      row.append(el('i'), text);
+      var row = el('span', 'does', d.text + ' ');
+      if (d.arg) row.append(el('code', '', d.arg));
       b.append(row);
     });
     if (n.people) {
@@ -216,6 +215,7 @@
       document.querySelector('[data-legend="' + how + '"]').hidden = !g.edges.some(function (e) { return e.how === how; });
     });
     document.querySelector('[data-legend="outside"]').hidden = !map.querySelector('.person');
+    document.querySelector('[data-legend="yes"]').hidden = !document.querySelector('[data-legend]:not([data-legend="yes"]):not([hidden])');
     scale(canvas, size);
   };
 
@@ -239,6 +239,7 @@
   window.addEventListener('resize', function () { if (width !== innerWidth) { width = innerWidth; again(); } });
   // Tailwind's script restyles the page once it has run, which moves the text.
   window.addEventListener('load', function () { setTimeout(again, 60); });
+  document.fonts.ready.then(again);
 
   if (LIVW.picture) {
     var byID = {};

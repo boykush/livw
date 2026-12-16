@@ -88,17 +88,26 @@ func (r *renderer) render() error {
 		}
 		return errors.Join(tmpl.ExecuteTemplate(f, tmplName, view), f.Close())
 	}
-	index, err := r.index()
+	lifecycle, err := r.lifecycle()
 	if err != nil {
 		return err
 	}
-	for _, page := range []string{"index.html", "map.html"} {
-		if err := write(page, page, index); err != nil {
+	if err := write("map.html", "map.html", lifecycle); err != nil {
+		return err
+	}
+	// The front page opens on the first workflow, so the right pane is never bare.
+	home := ruleView{frame: r.frame("", nil)}
+	if order := r.graph.InOrder(); len(order) > 0 {
+		if home, err = r.rule(order[0], ""); err != nil {
 			return err
 		}
 	}
+	home.Home = true
+	if err := write("index.html", "rule.html", home); err != nil {
+		return err
+	}
 	for _, n := range r.graph.Nodes {
-		rule, err := r.rule(n)
+		rule, err := r.rule(n, "../")
 		if err != nil {
 			return err
 		}
@@ -109,15 +118,77 @@ func (r *renderer) render() error {
 	return nil
 }
 
-func (r *renderer) title() string {
-	if r.cfg.Title != "" {
-		return r.cfg.Title
+// frame is what every page has around its content.
+type frame struct {
+	// Root leads from the page to the site's top directory.
+	Root, Title string
+	Items       []item
+	Facets      []facet
+	Home, Map   bool
+}
+
+// item is a workflow in the list beside the page.
+type item struct {
+	Key, Name, Starts, Search string
+	// On and Labels are what the facets match, one value a line.
+	Triggers, Labels string
+	Current          bool
+}
+
+// facet narrows the list by one property of a workflow.
+type facet struct {
+	Name, Text string
+	Options    []option
+}
+
+func (f *facet) count(value, text string) {
+	for i := range f.Options {
+		if f.Options[i].Value == value {
+			f.Options[i].Count++
+			return
+		}
 	}
-	return i18n.T(r.cfg.Lang, "site.title")
+	f.Options = append(f.Options, option{value, text, 1})
+}
+
+func (r *renderer) frame(root string, current *graph.Node) frame {
+	f := frame{Root: root, Title: r.cfg.Title}
+	if f.Title == "" {
+		f.Title = r.source.Repo
+	}
+	on := facet{Name: "trigger", Text: i18n.T(r.cfg.Lang, "filter.start")}
+	label := facet{Name: "label", Text: i18n.T(r.cfg.Lang, "filter.label")}
+	for _, n := range r.graph.InOrder() {
+		c := r.card(n)
+		var events []string
+		for _, p := range n.In {
+			if !slices.Contains(events, p.Event) {
+				events = append(events, p.Event)
+				on.count(p.Event, i18n.Event(r.cfg.Lang, p.Event))
+			}
+		}
+		labels := c.labels()
+		for _, l := range labels {
+			label.count(l, l)
+		}
+		f.Items = append(f.Items, item{
+			Key: c.Key, Name: c.Name, Starts: strings.Join(c.starts, " / "), Search: c.Search,
+			Triggers: strings.Join(events, "\n"), Labels: strings.Join(labels, "\n"), Current: n == current,
+		})
+	}
+	for _, x := range []facet{on, label} {
+		if len(x.Options) > 0 {
+			f.Facets = append(f.Facets, x)
+		}
+	}
+	return f
 }
 
 // option is one choice of a filter.
-type option struct{ Value, Text string }
+type option struct {
+	Value, Text string
+	Count       int
+}
 
 // doing is one change an operation makes, in words.
 type doing struct {
@@ -127,7 +198,7 @@ type doing struct {
 	Arg  string       `json:"arg,omitempty"`
 }
 
-// card is a workflow in the list and a box on the map, which the script draws.
+// card is a workflow as a box on the map, which the script draws.
 type card struct {
 	Key     string       `json:"key"`
 	Name    string       `json:"name"`
@@ -138,40 +209,66 @@ type card struct {
 	Does    []doing      `json:"does"`
 	Kinds   []string     `json:"kinds"`
 	Search  string       `json:"search"`
-	Starts  []startView  `json:"-"`
+	starts  []string
 }
 
-type startView struct{ Text, Arg, Tone, Code string }
+// labels are those the workflow starts on, looks for, adds or removes, and the
+// kinds of issue it applies to.
+func (c card) labels() []string {
+	var out []string
+	add := func(l string) {
+		if l != "" && !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	for _, p := range slices.Concat(c.In, c.From) {
+		if strings.HasSuffix(p.Event, "labeled") {
+			add(p.Arg)
+		}
+	}
+	for _, d := range c.Does {
+		if d.Kind == catalog.Label || d.Kind == catalog.Unlabel {
+			add(d.Arg)
+		}
+	}
+	for _, k := range c.Kinds {
+		if l, ok := strings.CutPrefix(k, "label:"); ok {
+			add(l)
+		}
+	}
+	return out
+}
 
 type eventWords struct {
 	Text string       `json:"text"`
 	Tone catalog.Tone `json:"tone"`
 }
 
-type indexView struct {
-	Title, Repo         string
-	Cards               []card
+type lifecycleView struct {
+	frame
 	Kinds, Starts, Does []option
 	Data                template.JS
 }
 
-func (r *renderer) index() (indexView, error) {
+func (r *renderer) lifecycle() (lifecycleView, error) {
 	lang := r.cfg.Lang
-	v := indexView{Title: r.title(), Repo: r.source.Repo}
+	v := lifecycleView{frame: r.frame("", nil)}
+	v.Map = true
+	cards := []card{}
 	events := map[string]eventWords{}
 	word := func(event string) {
 		events[event] = eventWords{i18n.Event(lang, event), catalog.ToneOf(event)}
 	}
 	for _, k := range r.graph.Kinds {
 		_, name, _ := strings.Cut(k, ":")
-		v.Kinds = append(v.Kinds, option{k, name})
+		v.Kinds = append(v.Kinds, option{Value: k, Text: name})
 	}
 	did := map[catalog.Kind]bool{}
 	for _, n := range r.graph.InOrder() {
 		c := r.card(n)
 		for _, p := range n.In {
 			word(p.Event)
-			o := option{p.Event, i18n.Event(lang, p.Event)}
+			o := option{Value: p.Event, Text: i18n.Event(lang, p.Event)}
 			if !slices.Contains(v.Starts, o) {
 				v.Starts = append(v.Starts, o)
 			}
@@ -185,15 +282,15 @@ func (r *renderer) index() (indexView, error) {
 		for _, d := range c.Does {
 			did[d.Kind] = true
 		}
-		v.Cards = append(v.Cards, c)
+		cards = append(cards, c)
 	}
 	for _, k := range catalog.Kinds {
 		if did[k] {
-			v.Does = append(v.Does, option{string(k), i18n.T(lang, "kind."+string(k))})
+			v.Does = append(v.Does, option{Value: string(k), Text: i18n.T(lang, "kind."+string(k))})
 		}
 	}
 	var err error
-	v.Data, err = script(map[string]any{"rules": v.Cards, "events": events, "words": r.words()})
+	v.Data, err = script(map[string]any{"rules": cards, "events": events, "words": r.words()})
 	return v, err
 }
 
@@ -212,7 +309,7 @@ func (r *renderer) card(n *graph.Node) card {
 	words := []string{c.Name, c.Purpose, n.Flow.File}
 	for _, p := range n.In {
 		words = append(words, i18n.Event(lang, p.Event), p.Event, p.Arg)
-		c.Starts = append(c.Starts, r.start(p))
+		c.starts = append(c.starts, strings.TrimSpace(i18n.Event(lang, p.Event)+" "+p.Arg))
 	}
 	for _, j := range n.Flow.Jobs {
 		words = append(words, j.Name, j.If)
@@ -234,10 +331,6 @@ func (r *renderer) card(n *graph.Node) card {
 	}
 	c.Search = strings.Join(slices.DeleteFunc(words, func(w string) bool { return w == "" }), "\n")
 	return c
-}
-
-func (r *renderer) start(p graph.Port) startView {
-	return startView{i18n.Event(r.cfg.Lang, p.Event), p.Arg, string(catalog.ToneOf(p.Event)), p.Event}
 }
 
 // does puts an action into words: its effects, or that there was no reading it.
@@ -271,14 +364,15 @@ type jobView struct {
 }
 
 type ruleView struct {
-	Title, Key, Name, Purpose, File, Href string
-	Jobs                                  []jobView
-	Data                                  template.JS
+	frame
+	Key, Name, Purpose, File, Href string
+	Jobs                           []jobView
+	Data                           template.JS
 }
 
-func (r *renderer) rule(n *graph.Node) (ruleView, error) {
+func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
 	w := n.Flow
-	v := ruleView{Title: r.title(), Key: w.Key, Name: w.Name, Purpose: w.Purpose, File: w.File, Href: r.source.file(w.File)}
+	v := ruleView{frame: r.frame(root, n), Key: w.Key, Name: w.Name, Purpose: w.Purpose, File: filepath.Base(w.File), Href: r.source.file(w.File)}
 	for _, j := range w.Jobs {
 		jv := jobView{ID: j.ID, Name: j.Name, If: j.If}
 		for _, s := range j.Steps {
@@ -306,8 +400,14 @@ func (r *renderer) rule(n *graph.Node) (ruleView, error) {
 		}
 		v.Jobs = append(v.Jobs, jv)
 	}
+	p := r.picture(n)
+	for _, b := range p.Boxes {
+		if b.Type == "near" && root == "" {
+			b.Href = "rule/" + b.Href
+		}
+	}
 	var err error
-	v.Data, err = script(map[string]any{"picture": r.picture(n), "words": r.words()})
+	v.Data, err = script(map[string]any{"picture": p, "words": r.words()})
 	return v, err
 }
 

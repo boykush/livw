@@ -1,5 +1,5 @@
-# Taking an issue is what starts it. There is no second board to update.
-name: Assigning yourself starts the work
+# Taking an issue is what starts it.
+name: Work start
 on:
   issues:
     types: [assigned]
@@ -25,8 +25,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: Shows who is busy with what.
+          # livw: Shows who is on what.
           gh issue edit "$NUMBER" --add-label in-progress --remove-label ready
 
-          # livw: Gives every issue a branch with the same naming.
+          # livw: Keeps branch names consistent.
           gh issue develop "$NUMBER"

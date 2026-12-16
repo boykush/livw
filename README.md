@@ -9,14 +9,14 @@ livw turns `.github/workflows` into a static site. Each workflow is one rule. Th
 This is a prototype. It follows `issues` and `issue_comment`.
 
 ```bash
-# livw: Marks the issue as waiting to be read.
+# livw: Tells unread issues apart.
 gh issue edit "$NUMBER" --add-label triage
 ```
 
 livw reads what a script does from the script, so a comment only says why. Where it cannot read the call, the comment names the operation too:
 
 ```js
-// livw[gh issue edit --add-label triage]: Marks the issue as waiting to be read.
+// livw[gh issue edit --add-label triage]: Tells unread issues apart.
 await markUnread(issue);
 ```
 

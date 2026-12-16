@@ -1,5 +1,5 @@
-# 使い方が読めるようになって初めて、機能は完成する。閉じたら文書化の Issue を作る。
-name: 出した機能は文書にする
+# ドキュメントの公開までを機能の完了とする。
+name: ドキュメント Issue の起票
 on:
   issues:
     types: [closed]
@@ -9,17 +9,17 @@ permissions:
 
 jobs:
   document:
-    name: 続きの Issue を作る
+    name: 起票
     if: contains(github.event.issue.labels.*.name, 'feature') && github.event.issue.state_reason == 'completed'
     runs-on: ubuntu-latest
     permissions:
       issues: write
     steps:
-      - name: 文書化の Issue を作る
+      - name: ドキュメント Issue の作成
         uses: actions/github-script@v8
         with:
           script: |
-            // livw[gh api -X POST repos/{owner}/{repo}/issues -f labels[]=docs]: 内容は分かっているのでトリアージは通さない。そのためにあえて GITHUB_TOKEN を使う。
+            // livw[gh api -X POST repos/{owner}/{repo}/issues -f labels[]=docs]: 内容は確定済みでトリアージ不要。GITHUB_TOKEN で後続を起動しない。
             await github.rest.issues.create({
               ...context.repo,
               title: `Docs: ${context.payload.issue.title}`,

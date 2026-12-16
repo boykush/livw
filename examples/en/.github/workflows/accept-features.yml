@@ -1,5 +1,5 @@
-# Once a person labels a feature accepted, it joins the same line as the bugs.
-name: Line up accepted features
+# An accepted feature ranks with the bugs.
+name: Accepted features
 on:
   issues:
     types: [labeled]
@@ -24,5 +24,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          # livw: From here on a feature is treated like any other work.
+          # livw: Keeps one queue for all work.
           gh issue edit "$NUMBER" --add-label ready --remove-label needs-decision
