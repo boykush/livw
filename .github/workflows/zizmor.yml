@@ -1,0 +1,47 @@
+# Managed by Terraform (boykush/github-management): this file is distributed by
+# the github_repository_file resource. Edits made directly in a target repo are
+# overwritten on the next `terraform apply` — change templates/zizmor.yml instead.
+name: zizmor
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Least privilege by default; the job grants only what zizmor needs.
+permissions: {}
+
+jobs:
+  zizmor:
+    name: zizmor
+    # Skip the pushes that github-management's own App makes to distribute files: every
+    # target gets the same bytes, so one scan is enough, and that scan runs here in
+    # boykush/github-management, which receives the same commit. Each pin bump in
+    # templates/ otherwise reruns zizmor on every private repo (.github/** matches the
+    # paths filter), each a billed minute. A job skipped by `if:` bills nothing, and the
+    # skip is push-only, so the required check on public repos' PRs is untouched.
+    if: >-
+      github.event_name != 'push' ||
+      github.actor != 'boykush-github-management[bot]' ||
+      github.repository == 'boykush/github-management'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checkout
+      actions: read # read workflow definitions (needed for private repos)
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # zizmor: avoid token persistence (artipacked)
+      - name: Run zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          # Plain mode: zizmor fails the job on any finding (no SARIF upload to
+          # GitHub code scanning). Uniform across all managed repos — keeps the
+          # shared template simple even though public repos could use code scanning.
+          advanced-security: false
+          annotations: true
+          # Fanned out to every owned repo, including ones with no workflows yet.
+          # Without this, zizmor exits 3 ("no inputs collected") and reds their CI;
+          # false makes it pass with a warning until the repo grows a workflow.
+          fail-on-no-inputs: false
