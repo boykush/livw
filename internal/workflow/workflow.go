@@ -375,15 +375,33 @@ func tokenOf(v string) Token {
 	return TokenActions
 }
 
-// purposeAbove reads the comment at the top of the file, above its first key.
+// generated is what a tool writes above a file it owns.
+var generated = regexp.MustCompile(`(?i)\bdo not edit\b`)
+
+// purposeAbove reads the first paragraph of the comment above the file's first
+// key. What follows is background, and a generated file's header speaks of the
+// tool that wrote it, not of what the workflow is for.
 func purposeAbove(doc, root *yaml.Node) string {
 	text := ""
 	for _, c := range []string{doc.HeadComment, root.HeadComment, root.Content[0].HeadComment} {
+		if generated.MatchString(c) {
+			return ""
+		}
+		if text != "" {
+			continue
+		}
 		for line := range strings.SplitSeq(c, "\n") {
 			m := comment.FindStringSubmatch(line)
-			if m != nil && !strings.HasPrefix(m[1], "yaml-language-server") {
-				text = join(text, m[1])
+			if m != nil && strings.HasPrefix(m[1], "yaml-language-server") {
+				continue
 			}
+			if m == nil || m[1] == "" {
+				if text != "" {
+					break
+				}
+				continue
+			}
+			text = join(text, m[1])
 		}
 	}
 	return text
