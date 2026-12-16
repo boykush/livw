@@ -85,6 +85,55 @@ func TestEventsConnectWorkflows(t *testing.T) {
 	}
 }
 
+func TestWorkflowsInTheOrderAnIssueMeetsThem(t *testing.T) {
+	g := example(t, "en")
+	var got []string
+	for _, n := range g.InOrder() {
+		got = append(got, n.Flow.Key)
+	}
+	if len(got) != len(g.Nodes) || got[0] != "triage-new-issues" || got[1] != "check-bug-reports" {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestPictureOfOneWorkflow(t *testing.T) {
+	g := example(t, "en")
+	r := &renderer{cfg: config.Config{Lang: "en"}, graph: g}
+	lines := func(key string) []string {
+		var out []string
+		for _, l := range r.picture(node(t, g, key)).Lines {
+			out = append(out, l.From+" > "+l.To+" "+l.How)
+		}
+		slices.Sort(out)
+		return out
+	}
+	for key, want := range map[string][]string{
+		"document-features": {
+			"before close-silent-issues > state issues.closed yes",
+			"job document > state issues.opened yes",
+			"state issues.closed > job document yes",
+			"state issues.opened > next triage-new-issues no",
+		},
+		// Each branch leads only to where that branch leaves the issue.
+		"check-bug-reports": {
+			"before triage-new-issues > state issues.labeled:triage yes",
+			"job accept > state issues.labeled:ready yes",
+			"job ask > state issue_comment.created yes",
+			"job ask > state issues.labeled:needs-info yes",
+			"state issue_comment.created > next resume-on-reply no",
+			"state issues.labeled:needs-info > next close-silent-issues from",
+			"state issues.labeled:needs-info > next resume-on-reply from",
+			"state issues.labeled:ready > next start-work from",
+			"state issues.labeled:triage > job accept yes",
+			"state issues.labeled:triage > job ask yes",
+		},
+	} {
+		if got := lines(key); !slices.Equal(got, want) {
+			t.Errorf("%s:\n%s", key, strings.Join(got, "\n"))
+		}
+	}
+}
+
 func TestBuild(t *testing.T) {
 	root, out := t.TempDir(), t.TempDir()
 	dir := filepath.Join(root, workflow.Dir)
@@ -102,7 +151,7 @@ func TestBuild(t *testing.T) {
 	if err := b.Build(); err != nil {
 		t.Fatal(err)
 	}
-	for _, page := range []string{"index.html", "rule/a.html"} {
+	for _, page := range []string{"index.html", "map.html", "rule/a.html"} {
 		html, err := os.ReadFile(filepath.Join(out, page))
 		if err != nil {
 			t.Fatal(err)

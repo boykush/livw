@@ -6,4 +6,16 @@
 
 {{define "doing"}}<span class="does tone-{{.Tone}}"><i></i><span>{{.Text}}{{with .Arg}} <code>{{.}}</code>{{end}}</span></span>{{end}}
 
+{{define "map"}}<div id="map" class="bg-white border border-gray-200 rounded-lg overflow-auto"></div>
+<div class="flex flex-wrap items-start gap-x-6">
+<ul class="legend">
+      <li><svg width="28" height="8"><path class="edge" d="M0 4H28"/></svg>{{t "map.moves"}}</li>
+      <li data-legend="from"><svg width="28" height="8"><path class="edge from" d="M0 4H28"/></svg>{{t "map.from"}}</li>
+      <li data-legend="no"><svg width="28" height="8"><path class="edge no" d="M0 4H28"/></svg>{{t "map.stops"}}</li>
+      <li data-legend="unknown"><svg width="28" height="8"><path class="edge unknown" d="M0 4H28"/></svg>{{t "map.unknown"}}</li>
+      <li data-legend="outside"><span class="person"></span>{{t "map.outside"}}</li>
+    </ul>
+  <button id="zoom" type="button" class="ml-auto mt-2.5 text-xs underline text-gray-600"></button>
+</div>{{end}}
+
 {{define "foot"}}<footer class="max-w-[88rem] mx-auto px-5 sm:px-8 py-8 text-xs text-gray-500">{{t "site.made"}}</footer>{{end}}
