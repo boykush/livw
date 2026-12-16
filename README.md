@@ -22,10 +22,20 @@ await markUnread(issue);
 
 `livw --help` describes the form, and `livw check` lists what is left unsaid. [annotate-workflow](plugins/livw/skills/annotate-workflow/SKILL.md) is the skill that has a coding agent write the comments, and [internal/catalog](internal/catalog) is the list of operations and events livw knows.
 
-## Try it
+## Install
+
+[mise](https://mise.jdx.dev/) checks the release's build provenance before installing it:
 
 ```bash
-go run . serve -C examples/en
+mise use "github:boykush/livw@<version>"
+```
+
+A binary from [GitHub Releases](https://github.com/boykush/livw/releases), or `go install github.com/boykush/livw@<version>`, works as well.
+
+Then, in a repository with workflows about issues:
+
+```bash
+livw serve
 ```
 
 To give your coding agent the skill:
