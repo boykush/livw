@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*"
+  # The Tag workflow starts a release this way, on the tag it made.
+  workflow_dispatch:
 
 # Least privilege by default; the job grants only what it needs.
 permissions: {}
@@ -11,6 +13,8 @@ permissions: {}
 jobs:
   goreleaser:
     name: goreleaser
+    # Started by hand, it releases only where it was started on a version's tag.
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the GitHub Release and upload assets
