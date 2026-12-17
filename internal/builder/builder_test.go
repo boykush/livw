@@ -136,26 +136,20 @@ func TestPictureOfOneWorkflow(t *testing.T) {
 	}
 }
 
-func TestFacetsAreWhatTheWorkflowsAskFor(t *testing.T) {
+func TestFacetsAreClosedSets(t *testing.T) {
 	r := &renderer{cfg: config.Config{Lang: "en"}, graph: example(t, "en")}
 	facets, values := r.facets()
-	got := map[string][]string{}
 	var names []string
 	for _, x := range facets {
 		names = append(names, x.Name)
-		for _, o := range x.Options {
-			got[x.Name] = append(got[x.Name], o.Value)
-		}
 	}
-	if want := []string{"trigger", "label", "reason"}; !slices.Equal(names, want) {
+	// A label an `if:` asks for could be any string, so it is no filter.
+	if want := []string{"trigger"}; !slices.Equal(names, want) {
 		t.Errorf("offers %v, want %v", names, want)
 	}
-	// in-progress is only ever added, so there is nothing to narrow to.
-	if want := []string{"triage", "bug", "feature", "needs-info", "accepted"}; !slices.Equal(got["label"], want) {
-		t.Errorf("labels %v, want %v", got["label"], want)
-	}
-	if v := values[node(t, r.graph, "triage-new-issues")]; len(v["label"]) > 0 {
-		t.Errorf("a workflow with no condition matches %v", v["label"])
+	v := values[node(t, r.graph, "decide-on-features")]
+	if want := []string{"issues.labeled"}; !slices.Equal(v["trigger"], want) || len(v) != 1 {
+		t.Errorf("a workflow that starts on a label matches %v", v)
 	}
 }
 

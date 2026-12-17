@@ -230,20 +230,64 @@ func (g *Graph) InOrder() []*Node {
 
 func labeled(label string) Port { return Port{Event: "issues.labeled", Arg: label} }
 
-// required lists the labels without which the conditions cannot hold. A label
-// that tells kinds of issue apart is no state, so it is left out.
+// required lists the labels an issue has to carry for the conditions to hold:
+// one they cannot hold without, and one of several joined by "or", any of which
+// lets them hold. A label that tells kinds of issue apart is no state, so it is
+// left out.
 func required(conds []expr.Expr, e *env) []string {
-	var out []string
+	var asked []string
 	for _, c := range conds {
 		for _, l := range c.Asked(labelsPath) {
-			without := *e
-			without.without = l
-			if !slices.Contains(e.kinds.Labels, l) && !holds(conds, &without) {
-				out = with(out, l)
+			if !slices.Contains(e.kinds.Labels, l) {
+				asked = with(asked, l)
 			}
 		}
 	}
+	var out []string
+	for i, l := range asked {
+		others := slices.Delete(slices.Clone(asked), i, i+1)
+		if decides(conds, e, l, nil) || len(others) <= maxOthers && eachSet(others, func(have map[string]bool) bool {
+			return decides(conds, e, l, have)
+		}) {
+			out = append(out, l)
+		}
+	}
 	return out
+}
+
+// maxOthers bounds how many labels are tried together, each with and without.
+const maxOthers = 8
+
+// decides says whether the conditions fail without the label and can hold with
+// it, the issue's other labels being as given.
+func decides(conds []expr.Expr, e *env, label string, have map[string]bool) bool {
+	yes, no := *e, *e
+	yes.have, no.have = map[string]bool{}, map[string]bool{}
+	for k, v := range have {
+		yes.have[k], no.have[k] = v, v
+	}
+	no.have[strings.ToLower(label)] = false
+	if have == nil {
+		// With nothing else known, failing without it is enough.
+		return !holds(conds, &no)
+	}
+	yes.have[strings.ToLower(label)] = true
+	return !holds(conds, &no) && holds(conds, &yes)
+}
+
+// eachSet tries every way an issue can have some of the labels and lack the
+// rest, until one satisfies try.
+func eachSet(labels []string, try func(map[string]bool) bool) bool {
+	for bits := range 1 << len(labels) {
+		have := map[string]bool{}
+		for i, l := range labels {
+			have[strings.ToLower(l)] = bits&(1<<i) != 0
+		}
+		if try(have) {
+			return true
+		}
+	}
+	return false
 }
 
 // ports lists what a workflow starts on, with one port for each label its
@@ -388,8 +432,8 @@ type env struct {
 	start Port
 	kind  string
 	kinds config.Kinds
-	// without is a label the issue is supposed not to have.
-	without string
+	// have are the labels the issue is supposed to carry, or not to.
+	have map[string]bool
 }
 
 func (e *env) Lookup(path string) expr.Value {
@@ -423,7 +467,10 @@ func (e *env) Has(path, item string) expr.Tri {
 	if path != labelsPath {
 		return expr.Unknown
 	}
-	if e.without != "" && strings.EqualFold(e.without, item) {
+	if has, ok := e.have[strings.ToLower(item)]; ok {
+		if has {
+			return expr.True
+		}
 		return expr.False
 	}
 	if e.start.Event == "issues.labeled" && strings.EqualFold(e.start.Arg, item) {
