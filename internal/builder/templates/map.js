@@ -17,7 +17,9 @@
   }
 
   // build gives the states and rules to draw, and the lines between them.
-  function build(shown, kind) {
+  function build(shown, kind, on) {
+    // A chosen trigger leaves a workflow's other starts out.
+    function starts(p) { return has(p, kind) && (!on || p.event === on); }
     var nodes = {}, edges = [], seen = {};
     function state(p) {
       var id = 'state ' + idOf(p), ev = events[p.event];
@@ -34,13 +36,13 @@
     }
     shown.forEach(function (r) {
       nodes['r ' + r.key] = { id: 'r ' + r.key, type: 'rule', title: r.name, does: r.does.slice(0, 4), href: 'rule/' + encodeURIComponent(r.key) + '.html' };
-      r.in.forEach(function (p) { if (has(p, kind)) link(state(p), nodes['r ' + r.key], 'yes'); });
+      r.in.forEach(function (p) { if (starts(p)) link(state(p), nodes['r ' + r.key], 'yes'); });
     });
     shown.forEach(function (r) {
       r.from.forEach(function (p) { if (has(p, kind)) link(state(p), nodes['r ' + r.key], 'from'); });
     });
     var ins = [];
-    shown.forEach(function (r) { r.in.forEach(function (p) { if (has(p, kind)) ins.push({ port: p, rule: r }); }); });
+    shown.forEach(function (r) { r.in.forEach(function (p) { if (starts(p)) ins.push({ port: p, rule: r }); }); });
     shown.forEach(function (r) {
       r.out.forEach(function (e) {
         if (!has(e, kind)) return;
@@ -83,7 +85,7 @@
         (!on || r.in.some(function (p) { return p.event === on && has(p, kind); })) &&
         terms.every(function (t) { return r.folded.indexOf(t) !== -1; });
     });
-    var g = build(shown, kind), name = '';
+    var g = build(shown, kind, on), name = '';
     if (around) {
       var at = g.nodes.filter(function (n) { return n.id === around; })[0];
       if (at) {
