@@ -1,0 +1,58 @@
+name: Tag
+
+# Tags the head of main as a release and starts the Release workflow on the tag.
+# Run it from main with the version to release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, such as v0.3.0"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag
+      actions: write # start the Release workflow
+    steps:
+      - name: Tag the head of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::run this from main, not $REF"
+            exit 1
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::$VERSION is not a version such as v0.3.0"
+            exit 1
+          fi
+          # An annotated tag, as the releases before it. Creating the ref fails
+          # where the tag exists: a released version is never moved.
+          object=$(gh api "repos/$GH_REPO/git/tags" \
+            -f tag="$VERSION" -f message="$VERSION" -f object="$SHA" -f type=commit --jq .sha)
+          gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$object" --silent
+          echo "Tagged $SHA as $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      # A tag made with GITHUB_TOKEN starts no workflow, so the release is
+      # started by hand, on the tag.
+      - name: Start the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: gh workflow run release.yml --ref "$VERSION"
