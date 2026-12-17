@@ -50,7 +50,7 @@ To give your coding agent the skill:
 ## Limits
 
 - `gh issue` and `gh api` calls are read in bash and sh. GraphQL, JavaScript and other shells need `livw[…]`.
-- Scripts are read only where they are written in the workflow file. A script in a file of its own is not followed.
+- Scripts are read where they are written in the workflow file, and in a composite action the workflow uses from its own repository (`uses: ./…`). A script in a file of its own, or an action from elsewhere, is not followed.
 - A value is known when the script or an `env:` writes it out. Nothing is run to find one.
 - Conditions are read from `if:`. A branch inside a script is not.
 
