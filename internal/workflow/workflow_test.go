@@ -1,6 +1,9 @@
 package workflow
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -170,5 +173,77 @@ func TestPurposeIsTheFirstParagraph(t *testing.T) {
 		if w.Purpose != want {
 			t.Errorf("%q: got %q, want %q", header, w.Purpose, want)
 		}
+	}
+}
+
+func TestCompositeActionsAreReadInPlace(t *testing.T) {
+	root := t.TempDir()
+	write := func(path, text string) {
+		t.Helper()
+		full := filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".github/actions/mark/action.yml", `inputs:
+  label:
+    required: true
+  token:
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - if: inputs.quiet != 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        # livw: Tells where it stands.
+        gh issue edit "$NUMBER" --add-label "${{ inputs.label }}"
+    - uses: ./.github/actions/mark
+      with:
+        label: again
+`)
+	write(".github/actions/node/action.yml", "runs:\n  using: node20\n  main: index.js\n")
+	write(".github/workflows/w.yml", `on:
+  issues:
+    types: [opened]
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/mark
+        if: github.event.issue.state == 'open'
+        with:
+          label: triage
+          token: ${{ secrets.PAT }}
+      # livw[gh issue close]: Ends it.
+      - uses: ./.github/actions/mark
+        with:
+          label: unused
+      - uses: ./.github/actions/node
+      - uses: ./.github/actions/missing
+`)
+	flows, problems, err := Load(root)
+	if err != nil || len(problems) > 0 {
+		t.Fatal(err, problems)
+	}
+	var got []string
+	for _, s := range flows[0].Jobs[0].Steps {
+		for _, a := range s.Actions {
+			got = append(got, fmt.Sprintf("%s:%d %s [%s] if %s", a.File, a.Line, a.Raw, s.Token, s.If))
+		}
+	}
+	const file = ".github/actions/mark/action.yml"
+	// The action using itself is not opened a second time.
+	want := []string{
+		file + ":15 gh issue edit $NUMBER --add-label triage [other] if (github.event.issue.state == 'open') && (inputs.quiet != 'true')",
+		":13 gh issue close [unknown] if ",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("read\n%s", strings.Join(got, "\n"))
 	}
 }

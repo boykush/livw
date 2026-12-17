@@ -65,6 +65,9 @@ type Action struct {
 	Raw     string
 	Purpose string
 	Line    int
+	// File is the action file the call is written in, where that is not the
+	// workflow's own.
+	File string
 	// Unread marks a call about issues that livw could not put into words, and
 	// that no comment names. It is drawn as just that, never guessed at.
 	Unread bool
@@ -112,8 +115,13 @@ func Load(root string) ([]*Workflow, []Problem, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		w, found := Parse(filepath.ToSlash(filepath.Join(Dir, e.Name())), data)
-		problems = append(problems, found...)
+		w, found := parse(root, filepath.ToSlash(filepath.Join(Dir, e.Name())), data)
+		// An action used twice is read twice, and says the same both times.
+		for _, p := range found {
+			if !slices.Contains(problems, p) {
+				problems = append(problems, p)
+			}
+		}
 		if w != nil {
 			flows = append(flows, w)
 		}
@@ -139,7 +147,12 @@ func (w *Workflow) AboutIssues() bool {
 }
 
 type reader struct {
-	file     string
+	// root is the repository's, where the actions a step uses are looked up.
+	// Empty when there is only the file.
+	root string
+	file string
+	// within are the action files being read, this one's callers included.
+	within   []string
 	problems []Problem
 }
 
@@ -147,9 +160,13 @@ func (r *reader) report(line int, fatal bool, format string, args ...any) {
 	r.problems = append(r.problems, Problem{r.file, line, fmt.Sprintf(format, args...), fatal})
 }
 
-// Parse reads one workflow file.
+// Parse reads one workflow file, without the actions it uses.
 func Parse(file string, data []byte) (*Workflow, []Problem) {
-	r := &reader{file: file}
+	return parse("", file, data)
+}
+
+func parse(repo, file string, data []byte) (*Workflow, []Problem) {
+	r := &reader{root: repo, file: file}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		r.report(1, true, "%v", err)
@@ -223,7 +240,7 @@ func (r *reader) job(id, n *yaml.Node, env scope) *Job {
 	env = env.with(get(n, "env"))
 	if steps := get(n, "steps"); steps != nil {
 		for _, s := range steps.Content {
-			j.Steps = append(j.Steps, r.step(s, env))
+			j.Steps = append(j.Steps, r.steps(s, env)...)
 		}
 	}
 	return j

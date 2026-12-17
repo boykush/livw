@@ -321,8 +321,12 @@ func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
 		for _, s := range j.Steps {
 			for _, a := range s.Actions {
 				av := actionView{If: r.condition(s.If), Purpose: a.Purpose, Raw: a.Raw, Unread: a.Unread, Unsaid: a.Writes() && a.Purpose == "", Does: r.does(a)}
-				if v.Href != "" {
-					av.Href = v.Href + "#L" + strconv.Itoa(a.Line)
+				href := v.Href
+				if a.File != "" {
+					href = r.source.file(a.File)
+				}
+				if href != "" {
+					av.Href = href + "#L" + strconv.Itoa(a.Line)
 				}
 				for _, e := range a.Op.Effects {
 					emit, ok := graph.EmitOf(e, s.Token)
@@ -353,7 +357,8 @@ func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
 	return v, err
 }
 
-// Inputs are the paths an edit reaches the site through.
+// Inputs are the paths an edit reaches the site through: the workflows, with the
+// actions beside them, and the config.
 func (b *Builder) Inputs() []string {
-	return []string{filepath.Join(b.Root, workflow.Dir), filepath.Join(b.Root, config.File)}
+	return []string{filepath.Join(b.Root, filepath.Dir(workflow.Dir)), filepath.Join(b.Root, config.File)}
 }
