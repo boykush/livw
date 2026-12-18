@@ -8,6 +8,9 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"time"
+	// A zone is found by name where the machine keeps no list of them.
+	_ "time/tzdata"
 
 	"github.com/boykush/livw/internal/i18n"
 	"gopkg.in/yaml.v3"
@@ -21,6 +24,11 @@ type Config struct {
 	Lang  i18n.Lang `yaml:"lang"`
 	Title string    `yaml:"title"`
 	Kinds Kinds     `yaml:"kinds"`
+	// Timezone names the zone a schedule's times are shown in, as in
+	// Asia/Tokyo. GitHub runs a cron in UTC, which is what an empty one shows.
+	Timezone string `yaml:"timezone"`
+	// Zone is Timezone looked up, and nil for UTC.
+	Zone *time.Location `yaml:"-"`
 }
 
 // Kinds says what tells one sort of issue from another. The labels exclude each
@@ -48,6 +56,11 @@ func Load(path string) (Config, error) {
 	}
 	if !i18n.Supported(cfg.Lang) {
 		return cfg, fmt.Errorf("%s: lang %q is not one of %s", path, cfg.Lang, i18n.List())
+	}
+	if cfg.Timezone != "" {
+		if cfg.Zone, err = time.LoadLocation(cfg.Timezone); err != nil {
+			return cfg, fmt.Errorf("%s: timezone %q is not a zone name such as Asia/Tokyo", path, cfg.Timezone)
+		}
 	}
 	return cfg, nil
 }

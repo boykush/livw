@@ -100,7 +100,7 @@ code.call { color: var(--muted); }
 #map.hover .node:not(.on) { opacity: .4; }
 .node { position: absolute; box-sizing: border-box; font-size: 13px; line-height: 18px; border-radius: 6px; overflow-wrap: anywhere; }
 .node b { display: block; font-weight: 500; }
-.node small { display: block; font-size: 11px; line-height: 16px; }
+.node small { display: block; font-size: 11px; line-height: 16px; white-space: pre-line; }
 .node.state { width: 120px; padding: 9px 14px; text-align: center; border-radius: 22px; color: var(--ink); background: var(--fill); border: 1.5px solid var(--line); }
 button.node { cursor: pointer; }
 button.node.state:hover, .node.state[aria-pressed="true"] { border-color: var(--ink); }

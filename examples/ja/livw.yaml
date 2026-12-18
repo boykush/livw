@@ -1,3 +1,4 @@
 lang: ja
+timezone: Asia/Tokyo
 kinds:
   labels: [bug, feature, docs]
