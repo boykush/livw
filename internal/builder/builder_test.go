@@ -224,3 +224,46 @@ func TestConditionsKeepTheirBrackets(t *testing.T) {
 		}
 	}
 }
+
+// A schedule reads as a time in the site's language and zone, with the cron
+// kept behind it; a cron there are no words for stays as written.
+func TestScheduleInWords(t *testing.T) {
+	root, out := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, workflow.Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const src = "name: Nightly\non:\n  schedule:\n    - cron: '23 0 * * *'\n    - cron: '0 0 1 1 *'\njobs:\n  a:\n    steps:\n      - run: |\n          # livw: Seen first.\n          gh issue pin 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "a.yml"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for conf, want := range map[string]string{
+		"":                                 "Daily at 00:23 UTC",
+		"lang: ja\ntimezone: Asia/Tokyo\n": "毎日 09:23 JST",
+	} {
+		if err := os.WriteFile(filepath.Join(root, config.File), []byte(conf), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := (&Builder{Root: root, OutDir: out}).Build(); err != nil {
+			t.Fatal(err)
+		}
+		html, err := os.ReadFile(filepath.Join(out, "rule", "a.html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range []string{
+			`"small":"` + want + `\n0 0 1 1 *"`, `"hint":"23 0 * * *\n0 0 1 1 *"`, // the picture
+			want + `, 0 0 1 1 *</span>`, // the list
+		} {
+			if !strings.Contains(string(html), part) {
+				t.Errorf("%q: no %s in the page", conf, part)
+			}
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, config.File), []byte("timezone: JST\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&Builder{Root: root, OutDir: out}).Build(); err == nil || !strings.Contains(err.Error(), "timezone") {
+		t.Errorf("an unknown zone built: %v", err)
+	}
+}

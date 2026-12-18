@@ -12,7 +12,7 @@
     return n;
   }
 
-  // box makes the element for a node: { type, title, small, tone, code, href,
+  // box makes the element for a node: { type, title, small, hint, tone, code, href,
   // does, people, pressed, press }.
   function box(n) {
     var b = el(n.href ? 'a' : n.press ? 'button' : 'div', 'node ' + n.type + (n.tone ? ' tone-' + n.tone : ''));
@@ -24,7 +24,11 @@
     }
     if (n.code) b.title = n.code;
     b.append(el('b', '', n.title));
-    if (n.small) b.append(el('small', '', n.small));
+    if (n.small) {
+      var small = el('small', '', n.small);
+      if (n.hint) small.title = n.hint;
+      b.append(small);
+    }
     (n.does || []).forEach(function (d) {
       var row = el('span', 'does', d.text + ' ');
       if (d.arg) row.append(el('code', '', d.arg));

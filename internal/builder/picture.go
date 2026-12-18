@@ -7,17 +7,21 @@ import (
 	"strings"
 
 	"github.com/boykush/livw/internal/catalog"
+	"github.com/boykush/livw/internal/cron"
 	"github.com/boykush/livw/internal/graph"
 	"github.com/boykush/livw/internal/i18n"
+	"github.com/boykush/livw/internal/workflow"
 )
 
 // box is one shape in a picture: a state an issue is in, a job of the workflow
 // the page is about, or a workflow next to it.
 type box struct {
-	ID     string       `json:"id"`
-	Type   string       `json:"type"`
-	Title  string       `json:"title"`
-	Small  string       `json:"small,omitempty"`
+	ID    string `json:"id"`
+	Type  string `json:"type"`
+	Title string `json:"title"`
+	Small string `json:"small,omitempty"`
+	// Hint is what Small was read from, where that says more.
+	Hint   string       `json:"hint,omitempty"`
 	Tone   catalog.Tone `json:"tone,omitempty"`
 	Code   string       `json:"code,omitempty"`
 	Href   string       `json:"href,omitempty"`
@@ -120,9 +124,12 @@ func (r *renderer) picture(n *graph.Node) picture {
 // before draws a state the workflow works on, and who puts an issue there.
 func (r *renderer) before(p *picture, n *graph.Node, port graph.Port) *box {
 	b := r.state(port)
-	for _, t := range n.Flow.Triggers {
-		if t.Event == port.Event {
-			b.Small = strings.Join(t.Crons, ", ")
+	if port.Event == "schedule" {
+		// One line for each cron, with the expression behind the words.
+		if said, crons := r.schedule(n.Flow); slices.Compare(said, crons) != 0 {
+			b.Small, b.Hint = strings.Join(said, "\n"), strings.Join(crons, "\n")
+		} else {
+			b.Small = strings.Join(crons, "\n")
 		}
 	}
 	_, b.People = catalog.IssueEvents[strings.Split(port.Event, ".")[0]]
@@ -134,6 +141,21 @@ func (r *renderer) before(p *picture, n *graph.Node, port graph.Port) *box {
 		}
 	}
 	return s
+}
+
+// schedule says when a workflow's crons run, and gives them as written. A cron
+// there are no sure words for is said as written.
+func (r *renderer) schedule(w *workflow.Workflow) (said, crons []string) {
+	for _, t := range w.Triggers {
+		for _, c := range t.Crons {
+			text, ok := cron.Describe(r.cfg.Lang, c, r.cfg.Zone)
+			if !ok {
+				text = c
+			}
+			said, crons = append(said, text), append(crons, c)
+		}
+	}
+	return said, crons
 }
 
 func (r *renderer) state(port graph.Port) box {

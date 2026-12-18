@@ -45,6 +45,12 @@ To give your coding agent the skill:
 /plugin install livw@livw-claude-code-plugins
 ```
 
+A schedule is shown as a time, such as "Weekdays at 00:00 UTC", with its cron behind it. GitHub runs a cron in UTC; to read the times in your own zone, name it in `livw.yaml`:
+
+```yaml
+timezone: Asia/Tokyo
+```
+
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.
 
 ## Limits
@@ -52,6 +58,7 @@ To give your coding agent the skill:
 - `gh issue` and `gh api` calls are read in bash and sh. GraphQL, JavaScript and other shells need `livw[…]`.
 - Scripts are read where they are written in the workflow file, and in a composite action the workflow uses from its own repository (`uses: ./…`). A script in a file of its own, or an action from elsewhere, is not followed.
 - A value is known when the script or an `env:` writes it out. Nothing is run to find one.
+- A cron livw has no sure words for, such as one that names a month, is shown as written. A zone that changes its clocks has no one local time for a cron, so its times stay in UTC.
 - Conditions are read from `if:`. A branch inside a script is not.
 
 ## License

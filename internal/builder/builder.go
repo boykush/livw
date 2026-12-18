@@ -246,7 +246,13 @@ func (r *renderer) card(n *graph.Node) card {
 	words := []string{c.Name, c.Purpose, n.Flow.File}
 	for _, p := range n.In {
 		words = append(words, i18n.Event(lang, p.Event), p.Event, p.Arg)
-		c.starts = append(c.starts, strings.TrimSpace(i18n.Event(lang, p.Event)+" "+p.Arg))
+		start := i18n.Event(lang, p.Event) + " " + p.Arg
+		if p.Event == "schedule" {
+			said, crons := r.schedule(n.Flow)
+			words = append(append(words, said...), crons...)
+			start += strings.Join(said, ", ")
+		}
+		c.starts = append(c.starts, strings.TrimSpace(start))
 	}
 	for _, j := range n.Flow.Jobs {
 		words = append(words, j.Name, j.If)
