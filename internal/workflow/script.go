@@ -170,7 +170,11 @@ func (r *reader) action(c call, first int, purpose string) (Action, bool) {
 		if len(names) == 0 {
 			return a, false
 		}
-		r.report(a.Line, false, "livw does not read GraphQL: name the operation with livw[graphql %s]", names[0])
+		if slices.ContainsFunc(names, catalog.ProjectMutation) {
+			r.report(a.Line, false, "livw does not read GraphQL: put the issue on a Project and set its fields with gh project item-add and item-edit, which livw reads, or name the operation with livw[graphql %s]", names[0])
+		} else {
+			r.report(a.Line, false, "livw does not read GraphQL: name the operation with livw[graphql %s]", names[0])
+		}
 		a.Raw, a.Unread = "gh api graphql "+strings.Join(names, " "), true
 		return a, true
 	}

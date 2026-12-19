@@ -29,7 +29,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # The same tools as CI, so Claude runs the checks its pull request will meet.
+      # The same tools as CI, so Claude runs the checks its pull request will meet,
+      # and gh as pinned, as item-edit sets a field by name.
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
 
       # GITHUB_TOKEN reaches no Project; this App reaches only boykush-org's.
@@ -43,24 +44,12 @@ jobs:
       - name: Mark the issue Implementing
         env:
           GH_TOKEN: ${{ steps.projects-token.outputs.token }}
-          ISSUE: ${{ github.event.issue.node_id }}
-          STATUS: Implementing
+          ISSUE_URL: ${{ github.event.issue.html_url }}
         run: |
-          set -euo pipefail
-          read -r project field option < <(gh api graphql -f query='query {
-            organization(login: "boykush-org") { projectV2(number: 1) { id
-              field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }' \
-            --jq '.data.organization.projectV2 | [.id, .field.id, (.field.options[] | select(.name == env.STATUS) | .id)] | @tsv')
-          if [ -z "${option:-}" ]; then echo "::error::the Project has no Status option '$STATUS'"; exit 1; fi
-          # livw[graphql addProjectV2ItemById project=livw]: 状態を導く Project に載せる。
-          item=$(gh api graphql -f project="$project" -f issue="$ISSUE" -f query='mutation($project: ID!, $issue: ID!) {
-            addProjectV2ItemById(input: {projectId: $project, contentId: $issue}) { item { id } } }' \
-            --jq .data.addProjectV2ItemById.item.id)
-          # livw[graphql updateProjectV2ItemFieldValue project=livw]: 実装担当が着手したことを映す。
-          gh api graphql --silent -f project="$project" -f item="$item" -f field="$field" -f option="$option" \
-            -f query='mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-            updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
-              value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }'
+          # livw: 状態を導く Project に載せる。
+          gh project item-add 1 --owner boykush-org --url "$ISSUE_URL"
+          # livw: 実装担当が着手したことを映す。
+          gh project item-edit 1 --owner boykush-org --url "$ISSUE_URL" --field Status --value Implementing
 
       - name: Fetch the Claude Code token
         id: claude-token

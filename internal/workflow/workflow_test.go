@@ -131,6 +131,17 @@ func TestShell(t *testing.T) {
 	}
 }
 
+func TestGraphQLOnAProjectPointsToGhProject(t *testing.T) {
+	_, problems := step(t, "gh api graphql -f query='mutation { addProjectV2ItemById(input: {projectId: \"p\", contentId: \"c\"}) { item { id } } }'")
+	if len(problems) != 1 || !strings.Contains(problems[0].Message, "gh project item-add and item-edit") {
+		t.Errorf("got %v", problems)
+	}
+	_, problems = step(t, "gh api graphql -f query='mutation { closeIssue(input: {issueId: \"x\"}) { issue { id } } }'")
+	if len(problems) != 1 || strings.Contains(problems[0].Message, "gh project") {
+		t.Errorf("got %v", problems)
+	}
+}
+
 func TestPurposeBelongsToTheCallBelow(t *testing.T) {
 	actions, problems := step(t, "# livw: Only these.\ngh issue list --label a | while read -r n; do\n  # livw: Done waiting.\n  gh issue close \"$n\"\ndone\n# livw[gh issue pin]: By hand.\n./pin.sh")
 	var got []string

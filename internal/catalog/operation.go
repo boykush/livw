@@ -469,6 +469,12 @@ var mutations = map[string]mutation{
 	"createLinkedBranch":            {Branch, ""},
 }
 
+// ProjectMutation says whether a mutation changes an issue's place on a
+// Project, which gh project does by name without GraphQL.
+func ProjectMutation(name string) bool {
+	return mutations[name].kind == Project
+}
+
 func parseMutation(name string, args []string) (Operation, error) {
 	m, ok := mutations[name]
 	if !ok {
