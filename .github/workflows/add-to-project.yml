@@ -8,9 +8,9 @@ on:
 permissions: {}
 
 jobs:
-  # 起票された Issue を、状態を導く Project に載せる。
+  # 起票された Issue を、状態を導く Project に載せる。まだ誰も着手していない。
   add:
-    name: Issue を起票したら、Project に載せる
+    name: Issue を起票したら、Project に Todo で載せる
     runs-on: ubuntu-latest
     permissions:
       id-token: write # sign the App's token through KMS
@@ -23,15 +23,24 @@ jobs:
           owner: boykush-org
           permission-organization-projects: write
 
-      - name: Add the issue to the Project
+      - name: Put the issue on the Project as Todo
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           ISSUE: ${{ github.event.issue.node_id }}
+          STATUS: Todo
         run: |
           set -euo pipefail
-          project=$(gh api graphql -f query='query { organization(login: "boykush-org") { projectV2(number: 1) { id } } }' \
-            --jq .data.organization.projectV2.id)
+          read -r project field option < <(gh api graphql -f query='query {
+            organization(login: "boykush-org") { projectV2(number: 1) { id
+              field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }' \
+            --jq '.data.organization.projectV2 | [.id, .field.id, (.field.options[] | select(.name == env.STATUS) | .id)] | @tsv')
+          if [ -z "${option:-}" ]; then echo "::error::the Project has no Status option '$STATUS'"; exit 1; fi
           # livw[graphql addProjectV2ItemById project=livw]: 状態を導く Project に載せる。
-          gh api graphql -f query='mutation($project: ID!, $issue: ID!) {
+          item=$(gh api graphql -f project="$project" -f issue="$ISSUE" -f query='mutation($project: ID!, $issue: ID!) {
             addProjectV2ItemById(input: {projectId: $project, contentId: $issue}) { item { id } } }' \
-            -f project="$project" -f issue="$ISSUE" > /dev/null
+            --jq .data.addProjectV2ItemById.item.id)
+          # livw[graphql updateProjectV2ItemFieldValue project=livw]: 着手前とする。
+          gh api graphql --silent -f project="$project" -f item="$item" -f field="$field" -f option="$option" \
+            -f query='mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+            updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
+              value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }'
