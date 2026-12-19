@@ -51,6 +51,20 @@ A schedule is shown as a time, such as "Weekdays at 00:00 UTC", with its cron be
 timezone: Asia/Tokyo
 ```
 
+Labels are facts an issue gathers. To see the Issue Status or a project's Status they put it in, declare each list in order with the labels that imply each value; the lifecycle then offers a Status filter that draws the list as states, with the rules moving an issue between them:
+
+```yaml
+status:
+  issue:
+    - name: Backlog          # an issue with none of the facts
+    - name: In progress
+      facts: [in-progress]   # a later value wins over an earlier one
+  project:
+    - name: Todo
+    - name: Implementing
+      facts: [in-progress]
+```
+
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.
 
 ## Limits
@@ -60,6 +74,7 @@ timezone: Asia/Tokyo
 - A value is known when the script or an `env:` writes it out. Nothing is run to find one.
 - A cron livw has no sure words for, such as one that names a month, is shown as written. A zone that changes its clocks has no one local time for a cron, so its times stay in UTC.
 - Conditions are read from `if:`. A branch inside a script is not.
+- A status change is drawn only where the labels an issue carries before the rule can be read: from the label that starts it, the labels its `if:` requires, or those `gh issue list --label` looks it up by.
 
 ## License
 

@@ -111,6 +111,11 @@ button.node.state:hover, .node.state[aria-pressed="true"] { border-color: var(--
 .node.rule b, .node.job b { font-weight: 600; }
 .node.near { width: 152px; padding: 9px 12px; background: #f5f6f8; border: 1px solid #cfd5dc; color: #4b5563; }
 .node.near b { font-weight: 400; }
+.node.move { width: 168px; padding: 7px 10px; background: #fff; border: 1px solid #a3a9b5; color: var(--text); }
+.node.move small { color: var(--muted); }
+.unknown { padding: 0 32px 20px; font-size: 13px; }
+.unknown h2 { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.unknown li { list-style: disc; margin-left: 18px; }
 a.node:hover { border-color: var(--link); color: var(--link); }
 .does { display: block; color: #3d4654; }
 .does code { font-size: 12px; font-weight: 500; }

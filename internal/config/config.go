@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 	"time"
 	// A zone is found by name where the machine keeps no list of them.
 	_ "time/tzdata"
@@ -24,6 +25,8 @@ type Config struct {
 	Lang  i18n.Lang `yaml:"lang"`
 	Title string    `yaml:"title"`
 	Kinds Kinds     `yaml:"kinds"`
+	// Status says which labels put an issue in each status.
+	Status Status `yaml:"status"`
 	// Timezone names the zone a schedule's times are shown in, as in
 	// Asia/Tokyo. GitHub runs a cron in UTC, which is what an empty one shows.
 	Timezone string `yaml:"timezone"`
@@ -37,6 +40,79 @@ type Config struct {
 type Kinds struct {
 	Labels []string `yaml:"labels"`
 	Types  []string `yaml:"types"`
+}
+
+// Status lists the values of Issue Status and of a project's Status field,
+// each in order, with the labels that imply it.
+type Status struct {
+	Issue   []State `yaml:"issue"`
+	Project []State `yaml:"project"`
+}
+
+// State is one status value. A later one wins when an issue carries facts of
+// several; one with no facts is where an issue with none of them is.
+type State struct {
+	Name  string   `yaml:"name"`
+	Facts []string `yaml:"facts"`
+}
+
+// Lists names each declared list, in the order the site offers them.
+func (s Status) Lists() []string {
+	var out []string
+	if len(s.Issue) > 0 {
+		out = append(out, "issue")
+	}
+	if len(s.Project) > 0 {
+		out = append(out, "project")
+	}
+	return out
+}
+
+// List is the states of a list Lists names.
+func (s Status) List(name string) []State {
+	if name == "issue" {
+		return s.Issue
+	}
+	return s.Project
+}
+
+// Problems lists what keeps the declaration from saying one status for every
+// set of labels.
+func (s Status) Problems() []string {
+	var out []string
+	for _, list := range []string{"issue", "project"} {
+		names, facts := map[string]bool{}, map[string]string{}
+		for i, st := range s.List(list) {
+			at := fmt.Sprintf("status.%s[%d]", list, i)
+			switch {
+			case st.Name == "":
+				out = append(out, at+": has no name")
+			case names[st.Name]:
+				out = append(out, fmt.Sprintf("%s: %q is named twice", at, st.Name))
+			}
+			names[st.Name] = true
+			if len(st.Facts) == 0 && i > 0 {
+				out = append(out, fmt.Sprintf("%s: %q has no facts, which only the first may lack", at, st.Name))
+			}
+			for _, f := range st.Facts {
+				if other, ok := facts[strings.ToLower(f)]; ok {
+					out = append(out, fmt.Sprintf("%s: fact %q already implies %q", at, f, other))
+				}
+				facts[strings.ToLower(f)] = st.Name
+			}
+		}
+	}
+	return out
+}
+
+// Invalid is a config that parses but says something livw cannot use.
+type Invalid struct {
+	Path     string
+	Problems []string
+}
+
+func (e *Invalid) Error() string {
+	return e.Path + ":\n  " + strings.Join(e.Problems, "\n  ")
 }
 
 // Load reads the config at path. A missing file is every default.
@@ -56,6 +132,9 @@ func Load(path string) (Config, error) {
 	}
 	if !i18n.Supported(cfg.Lang) {
 		return cfg, fmt.Errorf("%s: lang %q is not one of %s", path, cfg.Lang, i18n.List())
+	}
+	if problems := cfg.Status.Problems(); len(problems) > 0 {
+		return cfg, &Invalid{path, problems}
 	}
 	if cfg.Timezone != "" {
 		if cfg.Zone, err = time.LoadLocation(cfg.Timezone); err != nil {

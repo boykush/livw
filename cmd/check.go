@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"path/filepath"
 
+	"github.com/boykush/livw/internal/config"
 	"github.com/boykush/livw/internal/workflow"
 	"github.com/spf13/cobra"
 )
@@ -13,7 +16,8 @@ var checkCmd = &cobra.Command{
 	Use:   "check",
 	Short: "List what the workflows leave unsaid",
 	Long: `Report every operation with no purpose written, every call about issues that
-livw cannot read and no comment names, and every comment that fits no call.
+livw cannot read and no comment names, every comment that fits no call, and a
+livw.yaml livw cannot read.
 
 Whether a purpose is still true is for a reader to say.`,
 	Args: cobra.NoArgs,
@@ -25,8 +29,18 @@ Whether a purpose is still true is for a reader to say.`,
 		for _, p := range problems {
 			fmt.Println(p)
 		}
-		if len(problems) > 0 {
-			return fmt.Errorf("%d to fix", len(problems))
+		count := len(problems)
+		if _, err := config.Load(filepath.Join(root, config.File)); err != nil {
+			fmt.Println(err)
+			var invalid *config.Invalid
+			if errors.As(err, &invalid) {
+				count += len(invalid.Problems)
+			} else {
+				count++
+			}
+		}
+		if count > 0 {
+			return fmt.Errorf("%d to fix", count)
 		}
 		return nil
 	},

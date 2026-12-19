@@ -197,8 +197,8 @@ type eventWords struct {
 
 type lifecycleView struct {
 	frame
-	Kinds, Starts, Flows []option
-	Data                 template.JS
+	Kinds, Starts, Flows, Statuses []option
+	Data                           template.JS
 }
 
 func (r *renderer) lifecycle() (lifecycleView, error) {
@@ -238,7 +238,11 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 		}
 		cards = append(cards, c)
 	}
-	v.Data, err = script(map[string]any{"rules": cards, "events": events, "words": r.words()})
+	statuses := r.statuses()
+	for _, s := range statuses {
+		v.Statuses = append(v.Statuses, option{Value: s.Name, Text: s.Text})
+	}
+	v.Data, err = script(map[string]any{"rules": cards, "events": events, "words": r.words(), "statuses": statuses})
 	return v, err
 }
 

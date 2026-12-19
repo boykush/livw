@@ -130,16 +130,24 @@
     }).forEach(function (n) { if (!mark[n.id]) visit(n); });
 
     function line(e) { return { e: e, a: e.back ? e.to : e.from, b: e.back ? e.from : e.to }; }
+    // A graph whose nodes say their own column keeps them there, in their order.
+    if (g.fixed) {
+      order = g.nodes.slice();
+      g.nodes.forEach(function (n) { n.col = n.fixed; });
+      g.edges.forEach(function (e) { e.back = e.to.col < e.from.col; });
+    }
     var lines = g.edges.filter(function (e) { return !e.aside; }).map(line);
-    order.forEach(function (n) {
-      lines.forEach(function (l) { if (l.a === n) l.b.col = Math.max(l.b.col, n.col + 1); });
-    });
-    // A start nothing leads to sits right before the rule it begins.
-    g.nodes.forEach(function (n) {
-      if (lines.some(function (l) { return l.b === n; })) return;
-      var next = lines.filter(function (l) { return l.a === n; }).map(function (l) { return l.b.col - 1; });
-      if (next.length) n.col = Math.max(0, Math.min.apply(null, next));
-    });
+    if (!g.fixed) {
+      order.forEach(function (n) {
+        lines.forEach(function (l) { if (l.a === n) l.b.col = Math.max(l.b.col, n.col + 1); });
+      });
+      // A start nothing leads to sits right before the rule it begins.
+      g.nodes.forEach(function (n) {
+        if (lines.some(function (l) { return l.b === n; })) return;
+        var next = lines.filter(function (l) { return l.a === n; }).map(function (l) { return l.b.col - 1; });
+        if (next.length) n.col = Math.max(0, Math.min.apply(null, next));
+      });
+    }
 
     g.edges.forEach(function (e) {
       if (!e.aside) return;

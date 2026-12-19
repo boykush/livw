@@ -1,6 +1,7 @@
 // Narrows the rules, and draws the lifecycle of whatever is left.
 (function () {
-  var rules = LIVW.rules, events = LIVW.events;
+  var rules = LIVW.rules, events = LIVW.events, statuses = {};
+  (LIVW.statuses || []).forEach(function (s) { statuses[s.name] = s; });
   var form = document.getElementById('filters');
   var around = '';
   var fold = function (s) { return s.normalize('NFKC').toLowerCase(); };
@@ -86,8 +87,42 @@
     return keep;
   }
 
+  // status draws a declared list's states, with a box on each line for the
+  // rule moving an issue along it. A state's column is its place in the list.
+  function status(list, shown) {
+    var byKey = {}, nodes = [], edges = [];
+    shown.forEach(function (r) { byKey[r.key] = r; });
+    var states = list.states.map(function (name, i) {
+      var n = { id: 'status ' + i, type: 'state', title: name, tone: 'blue', fixed: 2 * i };
+      nodes.push(n);
+      return n;
+    });
+    list.moves.forEach(function (m) {
+      var r = byKey[m.rule];
+      if (!r) return;
+      var n = { id: 'move ' + m.from + '>' + m.to + ' ' + m.rule + ' ' + m.on, type: 'move', title: r.name, small: m.on,
+        href: 'rule/' + encodeURIComponent(r.key) + '.html', fixed: 2 * Math.min(m.from, m.to) + 1 };
+      nodes.push(n);
+      edges.push({ from: states[m.from], to: n, how: 'yes' }, { from: n, to: states[m.to], how: 'yes' });
+    });
+    var unknown = document.querySelector('#status-unknown ul');
+    unknown.textContent = '';
+    list.unknown.forEach(function (k) {
+      var r = byKey[k];
+      if (!r) return;
+      var a = document.createElement('a');
+      a.href = 'rule/' + encodeURIComponent(r.key) + '.html';
+      a.textContent = r.name;
+      var li = document.createElement('li');
+      li.append(a);
+      unknown.append(li);
+    });
+    document.getElementById('status-unknown').hidden = !unknown.children.length;
+    return { nodes: nodes, edges: edges, fixed: true };
+  }
+
   function apply() {
-    var kind = field('kind'), on = field('on'), flow = field('flow');
+    var kind = field('kind'), on = field('on'), flow = field('flow'), list = statuses[field('status')];
     var terms = fold(field('q')).split(/\s+/).filter(Boolean);
     // A workflow keeps its rules and the states on either side of them, so its
     // branches show side by side.
@@ -96,8 +131,9 @@
         (!on || r.in.some(function (p) { return p.event === on && has(p, kind); })) &&
         terms.every(function (t) { return r.folded.indexOf(t) !== -1; });
     });
-    var g = build(shown, kind, on), name = '';
-    if (around) {
+    var g = list ? status(list, shown) : build(shown, kind, on), name = '';
+    if (!list) document.getElementById('status-unknown').hidden = true;
+    if (around && !list) {
       var at = g.nodes.filter(function (n) { return n.id === around; })[0];
       if (at) {
         var keep = reach(g, around);
@@ -111,23 +147,23 @@
     }
     document.getElementById('none').hidden = shown.length > 0;
     document.getElementById('map-section').hidden = !shown.length;
-    document.getElementById('around').hidden = !around;
+    document.getElementById('around').hidden = !around || !!list;
     document.querySelector('#around b').textContent = name;
-    document.getElementById('clear').hidden = !(kind || on || terms.length || around || flow);
+    document.getElementById('clear').hidden = !(kind || on || terms.length || around || flow || list);
     drawGraph(g);
   }
 
   // The filters live in the address, so a narrowed view can be sent to someone.
   function save() {
     var q = new URLSearchParams();
-    ['q', 'kind', 'on', 'flow'].forEach(function (k) { if (field(k)) q.set(k, field(k)); });
+    ['q', 'kind', 'on', 'flow', 'status'].forEach(function (k) { if (field(k)) q.set(k, field(k)); });
     if (around) q.set('around', around);
     var s = q.toString();
     try { history.replaceState(null, '', location.pathname + (s ? '?' + s : '')); } catch (e) { /* a preview frame may refuse */ }
   }
 
   var query = new URLSearchParams(location.search);
-  ['q', 'kind', 'on', 'flow'].forEach(function (k) { if (query.get(k) && form.elements[k]) form.elements[k].value = query.get(k); });
+  ['q', 'kind', 'on', 'flow', 'status'].forEach(function (k) { if (query.get(k) && form.elements[k]) form.elements[k].value = query.get(k); });
   around = query.get('around') || '';
   form.addEventListener('input', function () { apply(); save(); });
   form.addEventListener('submit', function (e) { e.preventDefault(); });

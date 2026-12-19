@@ -1,3 +1,24 @@
 lang: en
 kinds:
   labels: [bug, feature, docs]
+status:
+  issue:
+    - name: Backlog
+    - name: Todo
+      facts: [triage, ready]
+    - name: In review
+      facts: [needs-info, needs-decision]
+    - name: In progress
+      facts: [in-progress]
+  project:
+    - name: Inbox
+    - name: Triage
+      facts: [triage]
+    - name: Waiting on reporter
+      facts: [needs-info]
+    - name: Deciding
+      facts: [needs-decision]
+    - name: Ready
+      facts: [ready]
+    - name: Implementing
+      facts: [in-progress]

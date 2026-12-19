@@ -16,11 +16,17 @@
       <select name="on"><option value="">{{t "filter.all"}}</option>{{range .Starts}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
     <label>{{t "filter.flow"}}
       <select name="flow"><option value="">{{t "filter.all"}}</option>{{range .Flows}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
+    {{if .Statuses}}<label>{{t "filter.status"}}
+      <select name="status"><option value="">{{t "status.none"}}</option>{{range .Statuses}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>{{end}}
     <span id="around" class="chosen" hidden>{{t "filter.around"}} <b></b></span>
     <button id="clear" type="button" hidden class="link">{{t "filter.clear"}}</button>
   </form>
   <p id="none" hidden class="none">{{t "filter.none"}}</p>
   <section id="map-section" class="picture">{{template "map" .}}</section>
+  <section id="status-unknown" class="unknown" hidden>
+    <h2>{{t "status.unknown"}}</h2>
+    <ul></ul>
+  </section>
 </main>
 <script>window.LIVW = {{.Data}};</script>
 <script src="draw.js"></script>

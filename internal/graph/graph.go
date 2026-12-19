@@ -70,6 +70,17 @@ type Node struct {
 	// After are the rules this one waits for with needs. It starts when they are
 	// done, not on its triggers.
 	After []*Node
+	// Moves are how the rule changes the labels an issue carries.
+	Moves []Move
+}
+
+// Move is what a rule does to an issue's labels when one start gets it going.
+// Before are the labels the issue is known to carry then: empty when there is
+// no reading them, and one Move for each label of an "or".
+type Move struct {
+	Start       Port
+	Before      []string
+	Add, Remove []string
 }
 
 // Graph is every rule about issues.
@@ -196,6 +207,7 @@ func (g *Graph) node(w *workflow.Workflow, j *workflow.Job) *Node {
 		}
 	}
 	starts := ports(w, j)
+	n.Moves = moves(starts, j, kinds)
 	for _, kind := range append([]string{Any}, g.Kinds...) {
 		for _, start := range starts {
 			for _, p := range paths {
@@ -221,6 +233,75 @@ func (g *Graph) node(w *workflow.Workflow, j *workflow.Job) *Node {
 		}
 	}
 	return n
+}
+
+// moves reads, for each start, the labels an issue carries before and after
+// the rule. Steps under the same condition run together, so they make one Move.
+func moves(starts []Port, j *workflow.Job, kinds config.Kinds) []Move {
+	var out []Move
+	for _, start := range starts {
+		if start.Event == "issues.labeled" && start.Arg == "" {
+			continue // the label is any at all, which says nothing of the issue
+		}
+		var guards []string
+		groups := map[string][]*workflow.Step{}
+		for _, s := range j.Steps {
+			if len(s.Actions) == 0 {
+				continue
+			}
+			if _, ok := groups[s.If]; !ok {
+				guards = append(guards, s.If)
+			}
+			groups[s.If] = append(groups[s.If], s)
+		}
+		for _, guard := range guards {
+			steps := groups[guard]
+			conds := append(slices.Clone(j.Conds), steps[0].Cond)
+			e := &env{start: start, kind: Any, kinds: kinds}
+			if !holds(conds, e) {
+				continue
+			}
+			var known, add, remove []string
+			if start.Event == "issues.labeled" && !slices.Contains(kinds.Labels, start.Arg) {
+				known = with(known, start.Arg)
+			}
+			var either []string
+			for _, l := range required(conds, e) {
+				if decides(conds, e, l, nil) {
+					known = with(known, l)
+				} else {
+					either = append(either, l)
+				}
+			}
+			for _, s := range steps {
+				for _, a := range s.Actions {
+					for _, ef := range a.Op.Effects {
+						if ef.Arg == "" || ef.Dynamic() {
+							continue
+						}
+						switch ef.Kind {
+						case catalog.Read:
+							known = with(known, ef.Arg)
+						case catalog.Label:
+							add = with(add, ef.Arg)
+						case catalog.Unlabel:
+							remove = with(remove, ef.Arg)
+						}
+					}
+				}
+			}
+			if len(add) == 0 && len(remove) == 0 {
+				continue
+			}
+			if len(either) == 0 {
+				out = append(out, Move{start, known, add, remove})
+			}
+			for _, l := range either {
+				out = append(out, Move{start, with(slices.Clone(known), l), add, remove})
+			}
+		}
+	}
+	return out
 }
 
 // InOrder lists the rules as an issue meets them: from the ones a new issue

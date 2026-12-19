@@ -2,3 +2,24 @@ lang: ja
 timezone: Asia/Tokyo
 kinds:
   labels: [bug, feature, docs]
+status:
+  issue:
+    - name: Backlog
+    - name: Todo
+      facts: [triage, ready]
+    - name: In review
+      facts: [needs-info, needs-decision]
+    - name: In progress
+      facts: [in-progress]
+  project:
+    - name: 受付
+    - name: トリアージ
+      facts: [triage]
+    - name: 報告者の返事待ち
+      facts: [needs-info]
+    - name: 採否の判断待ち
+      facts: [needs-decision]
+    - name: 着手可
+      facts: [ready]
+    - name: 実装中
+      facts: [in-progress]
