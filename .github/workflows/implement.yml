@@ -23,7 +23,8 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read # checkout
-      id-token: write # the Claude Code token and the Claude GitHub App's token
+      issues: read # set-status finds the issue it marks
+      id-token: write # the Claude Code token and the Claude GitHub App's token, and the Projects App's
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,6 +32,21 @@ jobs:
 
       # The same tools as CI, so Claude runs the checks its pull request will meet.
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+
+      # GITHUB_TOKEN reaches no Project; this App reaches only boykush-org's.
+      - id: projects-token
+        uses: boykush/workflows/.github/actions/github-app-token@7b40b64cc95e385d3702c1ed8334a8d6b8591e92 # v1.4.0
+        with:
+          app: boykush-projects
+          owner: boykush-org
+          permission-organization-projects: write
+
+      # livw: 実装担当が着手したことを Project に映す。
+      - uses: boykush/livw/actions/set-status@4dac4580ae3b1cc4f7b44de055bfcef758841a16 # main
+        with:
+          project: livw
+          status: Implementing
+          token: ${{ steps.projects-token.outputs.token }}
 
       - name: Fetch the Claude Code token
         id: claude-token

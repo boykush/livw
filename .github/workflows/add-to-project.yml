@@ -8,11 +8,13 @@ on:
 permissions: {}
 
 jobs:
-  # 起票された Issue を、状態を導く Project に載せる。
+  # 起票された Issue を、状態を導く Project に載せる。まだ誰も着手していない。
   add:
-    name: Issue を起票したら、Project に載せる
+    name: Issue を起票したら、Project に Todo で載せる
     runs-on: ubuntu-latest
     permissions:
+      contents: read # set-status reads the Project's declaration
+      issues: read # set-status finds the issue it adds
       id-token: write # sign the App's token through KMS
     steps:
       # GITHUB_TOKEN reaches no Project; this App reaches only boykush-org's.
@@ -23,15 +25,10 @@ jobs:
           owner: boykush-org
           permission-organization-projects: write
 
-      - name: Add the issue to the Project
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          ISSUE: ${{ github.event.issue.node_id }}
-        run: |
-          set -euo pipefail
-          project=$(gh api graphql -f query='query { organization(login: "boykush-org") { projectV2(number: 1) { id } } }' \
-            --jq .data.organization.projectV2.id)
-          # livw[graphql addProjectV2ItemById project=livw]: 状態を導く Project に載せる。
-          gh api graphql -f query='mutation($project: ID!, $issue: ID!) {
-            addProjectV2ItemById(input: {projectId: $project, contentId: $issue}) { item { id } } }' \
-            -f project="$project" -f issue="$ISSUE" > /dev/null
+      # set-status adds the issue to the Project before it sets the Status.
+      # livw: 着手前として Project に載せる。
+      - uses: boykush/livw/actions/set-status@4dac4580ae3b1cc4f7b44de055bfcef758841a16 # main
+        with:
+          project: livw
+          status: Todo
+          token: ${{ steps.token.outputs.token }}
