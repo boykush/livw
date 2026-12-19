@@ -2,7 +2,7 @@
 (function () {
   var rules = LIVW.rules, events = LIVW.events;
   var form = document.getElementById('filters');
-  var around = '', flow = '';
+  var around = '';
   var fold = function (s) { return s.normalize('NFKC').toLowerCase(); };
   rules.forEach(function (r) { r.folded = fold(r.search); r.in = r.in || []; r.from = r.from || []; r.out = r.out || []; r.does = r.does || []; r.kinds = r.kinds || []; r.after = r.after || []; });
 
@@ -87,7 +87,7 @@
   }
 
   function apply() {
-    var kind = field('kind'), on = field('on');
+    var kind = field('kind'), on = field('on'), flow = field('flow');
     var terms = fold(field('q')).split(/\s+/).filter(Boolean);
     // A workflow keeps its rules and the states on either side of them, so its
     // branches show side by side.
@@ -109,10 +109,6 @@
         around = '';
       }
     }
-    var named = rules.filter(function (r) { return r.flow === flow; })[0];
-    if (flow && !named) flow = '';
-    document.getElementById('flow').hidden = !flow;
-    document.querySelector('#flow b').textContent = named ? named.file : '';
     document.getElementById('none').hidden = shown.length > 0;
     document.getElementById('map-section').hidden = !shown.length;
     document.getElementById('around').hidden = !around;
@@ -124,19 +120,17 @@
   // The filters live in the address, so a narrowed view can be sent to someone.
   function save() {
     var q = new URLSearchParams();
-    ['q', 'kind', 'on'].forEach(function (k) { if (field(k)) q.set(k, field(k)); });
-    if (flow) q.set('flow', flow);
+    ['q', 'kind', 'on', 'flow'].forEach(function (k) { if (field(k)) q.set(k, field(k)); });
     if (around) q.set('around', around);
     var s = q.toString();
     try { history.replaceState(null, '', location.pathname + (s ? '?' + s : '')); } catch (e) { /* a preview frame may refuse */ }
   }
 
   var query = new URLSearchParams(location.search);
-  ['q', 'kind', 'on'].forEach(function (k) { if (query.get(k) && form.elements[k]) form.elements[k].value = query.get(k); });
+  ['q', 'kind', 'on', 'flow'].forEach(function (k) { if (query.get(k) && form.elements[k]) form.elements[k].value = query.get(k); });
   around = query.get('around') || '';
-  flow = query.get('flow') || '';
   form.addEventListener('input', function () { apply(); save(); });
   form.addEventListener('submit', function (e) { e.preventDefault(); });
-  document.getElementById('clear').addEventListener('click', function () { form.reset(); around = flow = ''; apply(); save(); });
+  document.getElementById('clear').addEventListener('click', function () { form.reset(); around = ''; apply(); save(); });
   apply();
 })();

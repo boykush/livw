@@ -378,8 +378,8 @@ jobs:
 	}
 }
 
-// A rule's page leads to its workflow on the lifecycle, and each rule there
-// says which workflow it is in, so the branches of one show side by side.
+// A workflow can be chosen on the lifecycle, and a rule's page leads there,
+// so the branches of one show side by side.
 func TestARuleLeadsToItsWorkflow(t *testing.T) {
 	out := t.TempDir()
 	b := &Builder{Root: "../../examples/en", OutDir: out}
@@ -398,5 +398,8 @@ func TestARuleLeadsToItsWorkflow(t *testing.T) {
 	}
 	if !strings.Contains(read("map.html"), `"flow":"check-bug-reports","file":"check-bug-reports.yml"`) {
 		t.Error("a rule on the lifecycle does not say which workflow it is in")
+	}
+	if !strings.Contains(read("map.html"), `<option value="check-bug-reports">check-bug-reports.yml</option>`) {
+		t.Error("the lifecycle offers no choice of workflow")
 	}
 }
