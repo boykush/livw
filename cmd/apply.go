@@ -26,9 +26,10 @@ var applyCmd = &cobra.Command{
 GitHub that is not declared is listed and left as it is: apply deletes only
 what a declaration says to remove.
 
-  .github/livw/labels.yaml           labels: name, color, description
-  .github/livw/projects/<name>.yaml  a Project's single-select fields, such
-                                     as Status: their options, in order
+  .github/livw/labels.yaml                     labels: name, color, description
+  .github/livw/projects/<name>/project.yaml    a Project's single-select
+                                               fields, such as Status: their
+                                               options, in order
 
 An option of a Project keeps its id, so the items set to it keep their value.
 One on GitHub and not declared is kept after the declared ones, unless the

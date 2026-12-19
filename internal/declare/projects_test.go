@@ -69,13 +69,20 @@ func TestParseProjectProblems(t *testing.T) {
 
 func TestLoadProjects(t *testing.T) {
 	root := t.TempDir()
-	dir := filepath.Join(root, ProjectsDir)
-	if err := os.MkdirAll(filepath.Join(dir, "roadmap", "views"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	src := "owner: o\nnumber: 1\nfields:\n  Status:\n    options:\n      - name: Todo\n"
-	for name, data := range map[string]string{"roadmap.yaml": src, "notes.yml": src} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+	for name, data := range map[string]string{
+		"roadmap/project.yaml": src,
+		"roadmap/README.md":    "# Roadmap\n",
+		"roadmap/notes.yaml":   "not: a project\n",
+		"empty/README.md":      "",
+		"old.yaml":             src,
+		"README.md":            "",
+	} {
+		path := filepath.Join(root, ProjectsDir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -83,10 +90,18 @@ func TestLoadProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(problems) != 1 || problems[0].File != ".github/livw/projects/notes.yml" {
-		t.Errorf("problems %v, want one for notes.yml", problems)
+	var got []string
+	for _, p := range problems {
+		got = append(got, p.String())
 	}
-	if len(d.Projects) != 1 || d.Projects[0].File != ".github/livw/projects/roadmap.yaml" || d.Empty() {
+	want := []string{
+		".github/livw/projects/empty:1: the folder has no project.yaml declaring its Project",
+		".github/livw/projects/old.yaml:1: a Project is declared in a folder of its own, as .github/livw/projects/old/project.yaml",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("problems %q\nwant %q", got, want)
+	}
+	if len(d.Projects) != 1 || d.Projects[0].File != ".github/livw/projects/roadmap/project.yaml" || d.Empty() {
 		t.Errorf("projects %+v", d.Projects)
 	}
 }

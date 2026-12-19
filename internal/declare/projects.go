@@ -12,9 +12,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ProjectsDir holds one file for each Project, named <name>.yaml. A folder of
-// the same name is left for what else is declared of that Project.
+// ProjectsDir holds a folder for each Project, with its declaration in
+// ProjectFile. Every other file in the folder is left to people.
 var ProjectsDir = filepath.Join(Dir, "projects")
+
+// ProjectFile is the name of a Project's declaration in its folder.
+const ProjectFile = "project.yaml"
 
 // Colors are the colours GitHub offers a single-select option, as the API
 // names them.

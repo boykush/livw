@@ -6,9 +6,11 @@ package declare
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/boykush/livw/internal/workflow"
 )
@@ -26,7 +28,7 @@ type Declarations struct {
 	Labels []Label
 	// HasLabels says the labels file exists, even when it lists none.
 	HasLabels bool
-	// Projects has one entry for each file in ProjectsDir.
+	// Projects has one entry for each folder in ProjectsDir.
 	Projects []Project
 }
 
@@ -52,15 +54,21 @@ func Load(root string) (*Declarations, []workflow.Problem, error) {
 		return nil, nil, err
 	}
 	for _, e := range entries {
-		if e.IsDir() {
+		dir := filepath.ToSlash(filepath.Join(ProjectsDir, e.Name()))
+		if !e.IsDir() {
+			// A file of its own here is likely a Project in the wrong place.
+			if ext := filepath.Ext(e.Name()); ext == ".yaml" || ext == ".yml" {
+				problems = append(problems, workflow.Problem{File: dir, Line: 1,
+					Message: fmt.Sprintf("a Project is declared in a folder of its own, as %s/%s/%s", ProjectsDir, strings.TrimSuffix(e.Name(), ext), ProjectFile)})
+			}
 			continue
 		}
-		file := filepath.ToSlash(filepath.Join(ProjectsDir, e.Name()))
-		if filepath.Ext(e.Name()) != ".yaml" {
-			problems = append(problems, workflow.Problem{File: file, Line: 1, Message: "a Project is declared in a file named <name>.yaml"})
-			continue
-		}
+		file := dir + "/" + ProjectFile
 		data, err := os.ReadFile(filepath.Join(root, file))
+		if errors.Is(err, fs.ErrNotExist) {
+			problems = append(problems, workflow.Problem{File: dir, Line: 1, Message: fmt.Sprintf("the folder has no %s declaring its Project", ProjectFile)})
+			continue
+		}
 		if err != nil {
 			return nil, nil, err
 		}
