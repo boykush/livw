@@ -6,6 +6,13 @@ A living Definition of Workflow, read from your GitHub Actions.
 
 livw turns `.github/workflows` into a static site. Each job is one rule: what starts it, what it tests and what it does to an issue, and what for. The site shows the rules and how they lead from one to the next.
 
+livw reads a workflow only when its file asks for it, with a line `# livw: enabled` above `name:`. CI, releases and the other workflows that are no rules of the team stay out of the site. `# livw: disabled` says the same as no line at all.
+
+```yaml
+# livw: enabled
+name: Triage
+```
+
 This is a prototype. It follows `issues` and `issue_comment`.
 
 ```bash

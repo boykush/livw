@@ -10,6 +10,7 @@ livw draws a team's rules from its workflows. It reads what a script does from t
 ## The form
 
 ```yaml
+# livw: enabled
 name: Triage                         # <- the context the file's rules share
 on:
   issues:
@@ -25,6 +26,7 @@ jobs:
           gh issue edit "$NUMBER" --add-label triage
 ```
 
+- Mark each workflow that holds the team's rules with a line `# livw: enabled` above `name:`, on its own and at the margin. livw skips a workflow without it, so CI, releases and other workflows that are no rules stay out. `# livw: disabled` says so outright, and any other `# livw…` line there is reported. Ask before marking one when it is not clear which it is.
 - Put the comment right above the statement that makes the call, one for each call that changes something. More comment lines below it continue the purpose.
 - Do not write the operation when livw can read it: a `gh issue` or `gh api` call in bash or sh.
 - Also comment a `gh issue list --label …` that picks the issues a script works on. It tells livw which state they come from.
@@ -57,6 +59,6 @@ A rule is what starts it, what it tests and what it does. A job holds all three:
 
 ## Check
 
-1. Run `livw check`. It lists the operations with no purpose, the calls livw could not read, and the comments that fit no call.
+1. Run `livw check`. It reads only the enabled workflows, and says so when none is. It lists the operations with no purpose, the calls livw could not read, and the comments that fit no call.
 2. Read what it cannot judge: whether each `livw[…]` still matches the code below it, and whether each purpose is still true.
 3. Look at the broken links in `livw serve`. GITHUB_TOKEN starts no other workflow. Ask whether a link is meant to be broken before changing a token.

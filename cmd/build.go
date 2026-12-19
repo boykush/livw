@@ -15,6 +15,7 @@ var buildCmd = &cobra.Command{
 	Use:   "build",
 	Short: "Build the site from .github/workflows",
 	Long: `Build the workflows that start on an issue, or change one, as a static site.
+Only those with a line "# livw: enabled" above their name: key are read.
 
 An optional livw.yaml at the repository's root sets lang (en or ja), title,
 kinds: the labels and issue types that tell one sort of issue from another, and

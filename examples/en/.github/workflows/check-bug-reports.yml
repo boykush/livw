@@ -1,3 +1,4 @@
+# livw: enabled
 name: Bug reports
 on:
   issues:

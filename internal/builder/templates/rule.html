@@ -21,7 +21,7 @@
       <li data-search="{{.Search}}" data-facets="{{.Facets}}"><a href="{{$.Root}}rule/{{.Key}}.html"{{if .Current}} aria-current="{{if $.Home}}true{{else}}page{{end}}"{{end}}><b>{{.Name}}</b><span>{{.Starts}}</span></a></li>
       {{end}}
     </ul>
-    <p id="none" class="none"{{if .Items}} hidden{{end}}>{{t "filter.none"}}</p>
+    {{if .Items}}<p id="none" class="none" hidden>{{t "filter.none"}}</p>{{else}}<p class="none">{{t "list.empty"}}</p>{{end}}
   </nav>
   {{if .Key}}
   <main>

@@ -1,3 +1,4 @@
+# livw: enabled
 name: バグ報告
 on:
   issues:

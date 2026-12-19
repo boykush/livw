@@ -21,6 +21,7 @@ var ja = map[string]string{
 	"filter.flow":    "ワークフロー",
 	"filter.clear":   "クリア",
 	"filter.none":    "該当なし",
+	"list.empty":     "描くルールがありません。issue で始まるか issue を変えるワークフローの name: の上に、# livw: enabled の1行を足してください。",
 	"map.moves":      "遷移",
 	"map.from":       "対象の状態",
 	"map.stops":      "起動しない（GITHUB_TOKEN）",

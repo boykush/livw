@@ -21,6 +21,7 @@ var en = map[string]string{
 	"filter.flow":    "Workflow",
 	"filter.clear":   "Clear",
 	"filter.none":    "No matches",
+	"list.empty":     "No rules to draw. Add a line # livw: enabled above name: in each workflow that starts on an issue or changes one.",
 	"map.moves":      "Transition",
 	"map.from":       "Required state",
 	"map.stops":      "Not triggered (GITHUB_TOKEN)",

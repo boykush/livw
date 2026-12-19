@@ -208,7 +208,8 @@ runs:
         label: again
 `)
 	write(".github/actions/node/action.yml", "runs:\n  using: node20\n  main: index.js\n")
-	write(".github/workflows/w.yml", `on:
+	write(".github/workflows/w.yml", `# livw: enabled
+on:
   issues:
     types: [opened]
 jobs:
@@ -241,7 +242,7 @@ jobs:
 	// The action using itself is not opened a second time.
 	want := []string{
 		file + ":15 gh issue edit $NUMBER --add-label triage [other] if (github.event.issue.state == 'open') && (inputs.quiet != 'true')",
-		":13 gh issue close [unknown] if ",
+		":14 gh issue close [unknown] if ",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("read\n%s", strings.Join(got, "\n"))
@@ -257,5 +258,81 @@ func TestJobPurpose(t *testing.T) {
 	}
 	if w.Jobs[0].Purpose != "Seen by someone. Background goes here." || w.Jobs[1].Purpose != "" {
 		t.Errorf("purposes %q, %q", w.Jobs[0].Purpose, w.Jobs[1].Purpose)
+	}
+}
+
+func TestHead(t *testing.T) {
+	for _, c := range []struct {
+		name, src string
+		want      bool
+		problems  []int // lines
+	}{
+		{"enabled above name", "# livw: enabled\nname: x\non: issues\n", true, nil},
+		{"among other comments", "# Why.\n#\n# livw: enabled  \nname: x\non: issues\n", true, nil},
+		{"above the first key, with no name", "# livw: enabled\non: issues\njobs: {}\n", true, nil},
+		{"after a key above name", "on: issues\n# livw: enabled\nname: x\n", true, nil},
+		{"absent", "name: x\non: issues\n", false, nil},
+		{"disabled", "# livw: disabled\nname: x\n", false, nil},
+		{"below name", "name: x\n# livw: enabled\non: issues\n", false, nil},
+		{"below the first key, with no name", "on: issues\n# livw: enabled\njobs: {}\n", false, nil},
+		{"indented", "  # livw: enabled\nname: x\n", false, nil},
+		{"in a script", "on: issues\njobs:\n  a:\n    steps:\n      - run: |\n          # livw: enabled\n", false, nil},
+		{"another value", "# livw: on\nname: x\n", false, []int{1}},
+		{"a purpose", "# livw: Keeps the board tidy.\nname: x\n", false, []int{1}},
+		{"bare", "# livw\nname: x\n", false, []int{1}},
+		{"without a space", "#livw: enabled\nname: x\n", false, []int{1}},
+		{"trailing text", "# livw: enabled, mostly\nname: x\n", false, []int{1}},
+		{"said twice", "# livw: enabled\n# livw: disabled\nname: x\n", false, []int{2}},
+		{"enabled, with another value", "# livw: enabled\n# livw: yes\nname: x\n", true, []int{2}},
+	} {
+		got, problems := Head("w.yml", []byte(c.src))
+		var lines []int
+		for _, p := range problems {
+			lines = append(lines, p.Line)
+			if p.Fatal {
+				t.Errorf("%s: %v is fatal", c.name, p)
+			}
+		}
+		if got != c.want || !slices.Equal(lines, c.problems) {
+			t.Errorf("%s: got %v, %v", c.name, got, problems)
+		}
+	}
+}
+
+// A workflow not enabled is not livw's: none of its rules are read, nor what
+// it leaves unsaid. Only YAML that cannot be read at all, and a head line that
+// is no marker, is told, and neither stops a build.
+func TestLoadReadsOnlyEnabledWorkflows(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"rule.yml":   "# livw: enabled\n# Why it exists.\nname: Rule\non: issues\njobs:\n  a:\n    steps: []\n",
+		"ci.yml":     "name: CI\non: issues\njobs:\n  a:\n    steps:\n      - run: gh issue close 1\n",
+		"broken.yml": "name: x\non: [push\n",
+		"off.yml":    "# livw: disabled\nname: Off\non: issues\njobs:\n  a:\n    steps:\n      - run: gh issue close 1\n",
+		"odd.yml":    "# livw: maybe\nname: Odd\non: issues\n",
+	}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flows, problems, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(flows) != 1 || flows[0].Key != "rule" || flows[0].Purpose != "Why it exists." {
+		t.Errorf("read %v", flows)
+	}
+	var told []string
+	for _, p := range problems {
+		told = append(told, fmt.Sprintf("%s:%d %v", p.File, p.Line, p.Fatal))
+	}
+	slices.Sort(told)
+	if want := []string{".github/workflows/broken.yml:1 false", ".github/workflows/odd.yml:1 false"}; !slices.Equal(told, want) {
+		t.Errorf("problems %v", problems)
 	}
 }

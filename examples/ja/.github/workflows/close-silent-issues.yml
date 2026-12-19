@@ -1,3 +1,4 @@
+# livw: enabled
 name: 整理
 on:
   schedule:
