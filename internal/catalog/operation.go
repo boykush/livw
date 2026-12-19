@@ -14,13 +14,7 @@ const (
 	CLI     Surface = "gh"
 	REST    Surface = "REST"
 	GraphQL Surface = "GraphQL"
-	// Action is an action livw knows by name, whose inputs say what it does.
-	Action Surface = "action"
 )
-
-// SetStatus is livw's own action that sets an issue's Status on a declared
-// Project, as uses: names it without its ref.
-const SetStatus = "boykush/livw/actions/set-status"
 
 // Effect is one kind of change, with what it was applied to: the label added,
 // the person assigned.
