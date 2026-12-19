@@ -1,0 +1,4 @@
+lang: ja
+timezone: Asia/Tokyo
+kinds:
+  types: [Feature, Bug]
