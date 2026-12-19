@@ -296,7 +296,13 @@ func (r *reader) triggers(on *yaml.Node) []Trigger {
 			out = append(out, t)
 		}
 	}
-	for _, t := range out {
+	for i, t := range out {
+		// pull_request_target carries the same pull request with the same activity
+		// types; only the ref it runs on differs, which is no change to an issue.
+		if t.Event == "pull_request_target" {
+			t.Event = "pull_request"
+			out[i] = t
+		}
 		known, ok := catalog.Events[t.Event]
 		for _, typ := range t.Types {
 			if ok && !slices.Contains(known, typ) {

@@ -369,3 +369,13 @@ jobs:
 		t.Errorf("action %+v", a)
 	}
 }
+
+func TestPullRequestTargetIsThePullRequest(t *testing.T) {
+	w, problems := Parse("t.yml", []byte("on:\n  pull_request_target:\n    types: [closed]\njobs: {}\n"))
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	if got := w.Triggers[0]; got.Event != "pull_request" || !slices.Equal(got.Types, []string{"closed"}) {
+		t.Errorf("got %+v", got)
+	}
+}
