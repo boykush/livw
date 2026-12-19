@@ -42,7 +42,7 @@ var ja = map[string]string{
 	"owns.project":     "Project %s のオーナー",
 	"view.label":       "表示",
 	"view.rules":       "ルール",
-	"view.states":      "Status",
+	"view.states":      "ステータス",
 	"state.after":      "%s の後",
 	"state.any":        "どの状態からでも（Project に未追加でも）入る",
 	"state.unset":      "設定するルールがない（人・外部アプリが設定）",
@@ -110,7 +110,7 @@ var ja = map[string]string{
 	"kind.unread":         "解析不可",
 	"kind.relate":         "Issue 関連付け",
 	"kind.project":        "プロジェクト更新",
-	"kind.status":         "Status 設定",
+	"kind.status":         "ステータス設定",
 	"kind.branch":         "ブランチ作成",
 	"kind.read":           "Issue 検索",
 
