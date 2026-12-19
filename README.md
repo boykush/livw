@@ -106,23 +106,11 @@ GH_TOKEN=$(gh auth token) livw apply --only projects --dry-run
 
 `livw check` reports a malformed Project file.
 
-### Setting a Status
+### Status as a state machine
 
-A workflow sets a Status with the [set-status](actions/set-status/action.yml) action, which names the Project by its folder and the Status by its name. It reads the owner, the number and the options from `project.yaml`, so no id or number is copied into the workflow:
+On the lifecycle page, Status shows each declared Project as a state machine: its Status options are the states, in the declared order, and each rule that sets one is a transition into it, labelled with its trigger and, in brackets, its condition, as UML labels one. A rule sets a Status whatever the Status was, so its arrow comes from outside the Project's frame instead of from another state; a state no rule sets is set by a person or an outside app.
 
-```yaml
-# livw: Shows on the board what is being worked on.
-- uses: boykush/livw/actions/set-status@<commit>
-  with:
-    project: roadmap # the folder under .github/livw/projects/
-    status: In progress # one of its declared Status options
-    issue: 12 # optional: the event's issue when left out; several may be given
-    token: ${{ steps.app-token.outputs.token }} # one that can write the Project
-```
-
-It fails on a Status the Project does not declare, adds the issue to the Project when it is not on it yet, and then sets its Status. The declaration is read from the checked-out repository, or else from the commit the run is for. It runs `gh`, `jq` and `yq`, which GitHub's runners carry.
-
-livw reads the step as what the job does, with no `livw[…]` to name it; a `# livw:` comment above it says what for. `livw check` reports a `project` that is not declared and a `status` that is not one of its options. On the lifecycle page, Status shows each Project as a state machine: its options are the states, in the declared order, and each rule that sets one is a transition into it, labelled with its trigger and, in brackets, its condition, as UML labels one. A rule sets a Status whatever the Status was, so its arrow comes from outside the Project's frame instead of from another state; a state no rule sets is set by a person or an outside app.
+livw knows a rule sets a Status when one of its steps uses [set-status](actions/set-status/action.yml), the action this repository's own workflows set Status with. It is not offered for other repositories yet. `livw check` reports a Project it names that is not declared, and a Status that is not one of the Project's options.
 
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.
 
