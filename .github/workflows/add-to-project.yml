@@ -1,0 +1,37 @@
+# livw: enabled
+name: Project
+
+on:
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  # 起票された Issue を、状態を導く Project に載せる。
+  add:
+    name: Issue を起票したら、Project に載せる
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # sign the App's token through KMS
+    steps:
+      # GITHUB_TOKEN reaches no Project; this App reaches only boykush-org's.
+      - id: token
+        uses: boykush/workflows/.github/actions/github-app-token@7b40b64cc95e385d3702c1ed8334a8d6b8591e92 # v1.4.0
+        with:
+          app: boykush-projects
+          owner: boykush-org
+          permission-organization-projects: write
+
+      - name: Add the issue to the Project
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ISSUE: ${{ github.event.issue.node_id }}
+        run: |
+          set -euo pipefail
+          project=$(gh api graphql -f query='query { organization(login: "boykush-org") { projectV2(number: 1) { id } } }' \
+            --jq .data.organization.projectV2.id)
+          # livw[graphql addProjectV2ItemById project=livw]: 状態を導く Project に載せる。
+          gh api graphql -f query='mutation($project: ID!, $issue: ID!) {
+            addProjectV2ItemById(input: {projectId: $project, contentId: $issue}) { item { id } } }' \
+            -f project="$project" -f issue="$ISSUE" > /dev/null
