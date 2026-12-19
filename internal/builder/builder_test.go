@@ -341,3 +341,62 @@ jobs:
 		t.Errorf("order %v", order)
 	}
 }
+
+// A rule that would start itself is not drawn doing so: what it hands an issue
+// on to is.
+func TestNoLineBackToItself(t *testing.T) {
+	const src = `name: Replies
+on:
+  issue_comment:
+    types: [created]
+jobs:
+  answer:
+    name: When someone comments, answer
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.APP_TOKEN }}
+        run: |
+          # livw: Says it was seen.
+          gh issue comment "$N" --body "Seen."
+`
+	w, problems := workflow.Parse("replies.yml", []byte(src))
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	g := graph.Build([]*workflow.Workflow{w}, config.Kinds{})
+	r := &renderer{cfg: config.Config{Lang: "en"}, graph: g}
+	n := node(t, g, "replies.answer")
+	for _, l := range r.picture(n).Lines {
+		if strings.Contains(l.From, "replies.answer") || strings.Contains(l.To, "replies.answer") {
+			t.Errorf("a line to itself: %s > %s", l.From, l.To)
+		}
+	}
+	for _, a := range r.acts("", n) {
+		if len(a.Stops) > 0 || len(a.Unsure) > 0 {
+			t.Errorf("the call names itself: %v %v", a.Stops, a.Unsure)
+		}
+	}
+}
+
+// A rule's page leads to its workflow on the lifecycle, and each rule there
+// says which workflow it is in, so the branches of one show side by side.
+func TestARuleLeadsToItsWorkflow(t *testing.T) {
+	out := t.TempDir()
+	b := &Builder{Root: "../../examples/en", OutDir: out}
+	if err := b.Build(); err != nil {
+		t.Fatal(err)
+	}
+	read := func(page string) string {
+		html, err := os.ReadFile(filepath.Join(out, page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(html)
+	}
+	if !strings.Contains(read("rule/check-bug-reports.ask.html"), `map.html?flow=check-bug-reports"`) {
+		t.Error("the rule's page does not lead to its workflow")
+	}
+	if !strings.Contains(read("map.html"), `"flow":"check-bug-reports","file":"check-bug-reports.yml"`) {
+		t.Error("a rule on the lifecycle does not say which workflow it is in")
+	}
+}

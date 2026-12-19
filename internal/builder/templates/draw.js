@@ -65,9 +65,10 @@
   }
 
   // box makes the element for a node: { type, title, small, hint, tone, code, href,
-  // when, test, guard, does, acts, people, pressed, press }. A rule reads in three
-  // parts under its name: when it starts, if what holds, then what it does. What
-  // it tests is in full as test, or named by what it looks at as guard.
+  // test, guard, does, acts, people, pressed, press }. A rule reads in two parts
+  // under its name, if what holds and then what it does: what starts it is the
+  // state the line comes from. What it tests is in full as test, or named by what
+  // it looks at as guard.
   function box(n) {
     var b = el(n.href ? 'a' : n.press ? 'button' : 'div', 'node ' + n.type + (n.tone ? ' tone-' + n.tone : '') + (n.acts ? ' whole' : ''));
     if (n.href) b.href = n.href;
@@ -90,7 +91,6 @@
         b.append(p);
         return p;
       };
-      if (n.when && n.when.length) part('when').append(el('span', '', n.when.join(' / ')));
       if (n.test) part('if').append(cond(n.test));
       else if (n.guard) part('if').append(el('span', 'guard named', '[' + n.guard + ']'));
       var then = part('then');

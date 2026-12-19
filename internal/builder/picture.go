@@ -27,9 +27,8 @@ type box struct {
 	Href   string       `json:"href,omitempty"`
 	Does   []doing      `json:"does,omitempty"`
 	People bool         `json:"people,omitempty"`
-	// When is what starts the rule, Test what it tests, and Acts its calls,
-	// written out where the picture is the whole page.
-	When []string   `json:"when,omitempty"`
+	// Test is what the rule tests, and Acts its calls, written out where the
+	// picture is the whole page.
 	Test *condition `json:"test,omitempty"`
 	Acts []act      `json:"acts,omitempty"`
 }
@@ -94,7 +93,7 @@ func (r *renderer) picture(n *graph.Node) picture {
 		p.line(r.before(&p, n, from), job, "from")
 	}
 	for _, e := range n.Out {
-		next, waiting := r.graph.Next(e), r.graph.Waiting(e)
+		next, waiting := others(r.graph.Next(e), n), others(r.graph.Waiting(e), n)
 		if !e.State && len(next) == 0 {
 			continue
 		}
@@ -126,7 +125,7 @@ func (r *renderer) before(p *picture, n *graph.Node, port graph.Port) *box {
 	}
 	_, b.People = catalog.IssueEvents[strings.Split(port.Event, ".")[0]]
 	s := p.box(b)
-	for _, l := range r.graph.Before(port) {
+	for _, l := range others(r.graph.Before(port), n) {
 		if l.Starts != graph.StartsNo {
 			s.People = false
 			p.line(p.box(neighbour("before ", l.Node)), s, string(l.Starts))
@@ -160,6 +159,13 @@ func (r *renderer) state(port graph.Port) box {
 		}
 	}
 	return b
+}
+
+// others leaves out the rule itself. A rule that would start itself runs only
+// because its condition lets what it did through, and one that does keeps
+// running: what is drawn is the rules it hands an issue on to.
+func others(links []graph.Link, n *graph.Node) []graph.Link {
+	return slices.DeleteFunc(links, func(l graph.Link) bool { return l.Node == n })
 }
 
 func neighbour(side string, n *graph.Node) box {

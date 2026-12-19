@@ -2,7 +2,7 @@
 (function () {
   var rules = LIVW.rules, events = LIVW.events;
   var form = document.getElementById('filters');
-  var around = '';
+  var around = '', flow = '';
   var fold = function (s) { return s.normalize('NFKC').toLowerCase(); };
   rules.forEach(function (r) { r.folded = fold(r.search); r.in = r.in || []; r.from = r.from || []; r.out = r.out || []; r.does = r.does || []; r.kinds = r.kinds || []; r.after = r.after || []; });
 
@@ -35,7 +35,7 @@
       edges.push(seen[key] = { from: from, to: to, how: how, aside: aside || how === 'no' });
     }
     shown.forEach(function (r) {
-      nodes['r ' + r.key] = { id: 'r ' + r.key, type: 'rule', title: r.name, when: r.starts, guard: r.guard, does: r.does.slice(0, 4), href: 'rule/' + encodeURIComponent(r.key) + '.html' };
+      nodes['r ' + r.key] = { id: 'r ' + r.key, type: 'rule', title: r.name, guard: r.guard, does: r.does.slice(0, 4), href: 'rule/' + encodeURIComponent(r.key) + '.html' };
     });
     // A rule that waits for others starts when they are done, not on its triggers.
     shown.forEach(function (r) {
@@ -54,7 +54,8 @@
     shown.forEach(function (r) {
       r.out.forEach(function (e) {
         if (!has(e, kind)) return;
-        var next = ins.filter(function (i) { return meets(e, i.port); });
+        // A rule that would start itself is left out, as in internal/builder.
+        var next = ins.filter(function (i) { return i.rule !== r && meets(e, i.port); });
         if (!e.state && (!next.length || e.starts === 'no')) return;
         var s = state(e);
         if (e.starts !== 'no') s.people = false;
@@ -88,8 +89,10 @@
   function apply() {
     var kind = field('kind'), on = field('on');
     var terms = fold(field('q')).split(/\s+/).filter(Boolean);
+    // A workflow keeps its rules and the states on either side of them, so its
+    // branches show side by side.
     var shown = rules.filter(function (r) {
-      return (has(r, kind) || (!kind && !r.kinds.length)) &&
+      return (!flow || r.flow === flow) && (has(r, kind) || (!kind && !r.kinds.length)) &&
         (!on || r.in.some(function (p) { return p.event === on && has(p, kind); })) &&
         terms.every(function (t) { return r.folded.indexOf(t) !== -1; });
     });
@@ -106,11 +109,15 @@
         around = '';
       }
     }
+    var named = rules.filter(function (r) { return r.flow === flow; })[0];
+    if (flow && !named) flow = '';
+    document.getElementById('flow').hidden = !flow;
+    document.querySelector('#flow b').textContent = named ? named.file : '';
     document.getElementById('none').hidden = shown.length > 0;
     document.getElementById('map-section').hidden = !shown.length;
     document.getElementById('around').hidden = !around;
     document.querySelector('#around b').textContent = name;
-    document.getElementById('clear').hidden = !(kind || on || terms.length || around);
+    document.getElementById('clear').hidden = !(kind || on || terms.length || around || flow);
     drawGraph(g);
   }
 
@@ -118,6 +125,7 @@
   function save() {
     var q = new URLSearchParams();
     ['q', 'kind', 'on'].forEach(function (k) { if (field(k)) q.set(k, field(k)); });
+    if (flow) q.set('flow', flow);
     if (around) q.set('around', around);
     var s = q.toString();
     try { history.replaceState(null, '', location.pathname + (s ? '?' + s : '')); } catch (e) { /* a preview frame may refuse */ }
@@ -126,8 +134,9 @@
   var query = new URLSearchParams(location.search);
   ['q', 'kind', 'on'].forEach(function (k) { if (query.get(k) && form.elements[k]) form.elements[k].value = query.get(k); });
   around = query.get('around') || '';
+  flow = query.get('flow') || '';
   form.addEventListener('input', function () { apply(); save(); });
   form.addEventListener('submit', function (e) { e.preventDefault(); });
-  document.getElementById('clear').addEventListener('click', function () { form.reset(); around = ''; apply(); save(); });
+  document.getElementById('clear').addEventListener('click', function () { form.reset(); around = flow = ''; apply(); save(); });
   apply();
 })();

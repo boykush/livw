@@ -170,8 +170,12 @@ type doing struct {
 
 // card is a rule as a box on the map, which the script draws.
 type card struct {
-	Key     string       `json:"key"`
-	Name    string       `json:"name"`
+	Key  string `json:"key"`
+	Name string `json:"name"`
+	// Flow is the rule's workflow, so the lifecycle can be narrowed to it,
+	// and File what the workflow is called there.
+	Flow    string       `json:"flow"`
+	File    string       `json:"file"`
 	Purpose string       `json:"purpose,omitempty"`
 	In      []graph.Port `json:"in"`
 	From    []graph.Port `json:"from"`
@@ -241,7 +245,7 @@ func (r *renderer) words() map[string]string {
 	for _, k := range []string{"outside", "fit", "full", "stops", "unknown"} {
 		out[k] = i18n.T(r.cfg.Lang, "map."+k)
 	}
-	for _, k := range []string{"when", "if", "then"} {
+	for _, k := range []string{"if", "then"} {
 		out[k] = i18n.T(r.cfg.Lang, "part."+k)
 	}
 	out["unsaid"] = i18n.T(r.cfg.Lang, "rule.unsaid")
@@ -250,7 +254,7 @@ func (r *renderer) words() map[string]string {
 
 func (r *renderer) card(n *graph.Node) card {
 	j := n.Job
-	c := card{Key: n.Key, Name: j.Name, Purpose: j.Purpose, In: n.In, From: n.From, Out: n.Out, Kinds: n.Kinds, Guard: r.guard(j.If)}
+	c := card{Key: n.Key, Name: j.Name, Flow: n.Flow.Key, File: filepath.Base(n.Flow.File), Purpose: j.Purpose, In: n.In, From: n.From, Out: n.Out, Kinds: n.Kinds, Guard: r.guard(j.If)}
 	for _, up := range n.After {
 		c.After = append(c.After, up.Key)
 	}
@@ -338,8 +342,8 @@ type act struct {
 
 type ruleView struct {
 	frame
-	Key, Name, Purpose, File, Href string
-	Data                           template.JS
+	Key, Flow, Name, Purpose, File, Href string
+	Data                                 template.JS
 }
 
 func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
@@ -349,7 +353,7 @@ func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
 		return ruleView{}, err
 	}
 	file := r.source.file(w.File)
-	v := ruleView{frame: around, Key: n.Key, Name: j.Name, Purpose: j.Purpose, File: filepath.Base(w.File), Href: file}
+	v := ruleView{frame: around, Key: n.Key, Flow: w.Key, Name: j.Name, Purpose: j.Purpose, File: filepath.Base(w.File), Href: file}
 	if file != "" {
 		v.Href = file + "#L" + strconv.Itoa(j.Line)
 	}
@@ -363,15 +367,16 @@ func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
 	// each of its calls is for, not only their names.
 	for _, b := range p.Boxes {
 		if b.ID == "job "+j.ID {
-			b.When, b.Test, b.Acts = r.triggers(w), r.condition(j.If), r.acts(file, j)
+			b.Test, b.Acts = r.condition(j.If), r.acts(file, n)
 		}
 	}
 	v.Data, err = script(map[string]any{"picture": p, "words": r.words()})
 	return v, err
 }
 
-// acts writes out the calls a job makes.
-func (r *renderer) acts(file string, j *workflow.Job) []act {
+// acts writes out the calls a rule makes.
+func (r *renderer) acts(file string, n *graph.Node) []act {
+	j := n.Job
 	var out []act
 	for _, s := range j.Steps {
 		for _, a := range s.Actions {
@@ -388,7 +393,7 @@ func (r *renderer) acts(file string, j *workflow.Job) []act {
 				if !ok {
 					continue
 				}
-				for _, l := range r.graph.Next(emit) {
+				for _, l := range others(r.graph.Next(emit), n) {
 					switch l.Starts {
 					case graph.StartsNo:
 						av.Stops = append(av.Stops, l.Node.Job.Name)

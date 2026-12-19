@@ -75,8 +75,8 @@ code.call { color: var(--muted); }
 #filters label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
 #filters select { color: var(--text); }
 #filters input { width: 248px; }
-#around { font-size: 12px; color: var(--muted); }
-#around b { color: var(--text); }
+#filters .chosen { font-size: 12px; color: var(--muted); }
+#filters .chosen b { color: var(--text); }
 
 /* The map: boxes are HTML so they wrap like text, and the lines between are SVG. */
 #map { position: relative; overflow: auto; }
@@ -91,7 +91,6 @@ code.call { color: var(--muted); }
 .guard { font-size: 11px; line-height: 16px; color: var(--muted); }
 .node .part { display: block; margin-top: 6px; padding-left: 7px; border-left: 3px solid var(--part); }
 .node .part > .label { display: block; font-size: 10px; line-height: 14px; font-weight: 600; letter-spacing: .02em; color: var(--part); }
-.part.when { --part: #0f766e; }
 .part.if { --part: #b45309; }
 .part.then { --part: #4338ca; }
 .part .act:first-of-type { margin-top: 2px; padding-top: 0; border-top: 0; }
