@@ -5,13 +5,13 @@ description: Write and review the livw comments in GitHub Actions workflows. Use
 
 # Annotate a workflow for livw
 
-livw draws a team's rules from its workflows. It reads what a script does from the script itself. What it cannot read is why, and that is what the comments are for. Change the script only when asked to.
+livw draws a team's rules from its workflows. It reads what a script does from the script itself. What it cannot read is what a call is for, and that is what the comments say. Change the script only when asked to.
 
 ## The form
 
 ```yaml
-# Nothing starts unread.   <- why the rule exists, in one short sentence
-name: Issue triage         # <- the rule, as a short noun phrase
+# Nothing starts unread.                             <- what the rule is for, in one short sentence
+name: When an issue is opened, queue it for triage   # <- the rule: when what happens, what is done
 ...
       - run: |
           # livw: Tells unread issues apart.
@@ -35,9 +35,9 @@ await markUnread(issue);
 
 ## The purpose
 
-Say why the team does this, not what the call does: livw already draws that. "Adds the triage label" says nothing new. "Tells unread issues apart" does. If neither the code nor its history tells you why, ask. Do not make up a reason.
+Say what the call is for, not what it does: livw already draws that. "Adds the triage label" says nothing new. "Tells unread issues apart" does. If neither the code nor its history tells you what it is for, ask. Do not make one up.
 
-Keep it to one short sentence, since the site shows it in a table cell. Name jobs after the case they handle, such as "No steps". Write it in the language the workflow's other comments are in.
+Keep it to one short sentence, since the site shows it in a table cell. Name the workflow as its rule, what happens and then what is done, short enough to read in a list: the conditions have a place of their own on the page. Name jobs after the case they handle, such as "No steps". Write it in the language the workflow's other comments are in.
 
 ## One workflow, one transition
 
