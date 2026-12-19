@@ -1,0 +1,12 @@
+# Issue のライフサイクルのどこを誰が受け持つか。オーナーは例示用で、
+# livw は各ルールのページにここに書いたとおりに表示する。
+*                                        @example-org/maintainers
+
+/.github/workflows/triage-new-issues.yml @example-org/triage
+/.github/workflows/check-bug-reports.yml @example-org/triage @octocat
+/.github/workflows/*-features.yml        @example-org/product
+/.github/workflows/document-features.yml @example-org/docs docs@example.com
+
+# ワークフローが使うラベルと Project。
+/.github/livw/                           @example-org/platform
+/.github/livw/projects/                  @example-org/product

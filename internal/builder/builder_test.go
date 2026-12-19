@@ -429,3 +429,55 @@ func TestARuleLeadsToItsWorkflow(t *testing.T) {
 		t.Error("the lifecycle offers no choice of workflow")
 	}
 }
+
+// CODEOWNERS says who owns a rule's workflow and the declarations it relies
+// on; without a matching line the page says nothing of owners.
+func TestOwners(t *testing.T) {
+	out := t.TempDir()
+	if err := (&Builder{Root: "../../examples/en", OutDir: out}).Build(); err != nil {
+		t.Fatal(err)
+	}
+	read := func(page string) string {
+		html, err := os.ReadFile(filepath.Join(out, page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(html)
+	}
+	ask := read("rule/check-bug-reports.ask.html")
+	for _, want := range []string{
+		`<a class="owner" href="https://github.com/orgs/example-org/teams/triage">@example-org/triage</a>`,
+		`<a class="owner" href="https://github.com/octocat">@octocat</a>`,
+		`<a class="owner" href="https://github.com/orgs/example-org/teams/platform">@example-org/platform</a>`,
+	} {
+		if !strings.Contains(ask, want) {
+			t.Errorf("check-bug-reports.ask lacks %s", want)
+		}
+	}
+	if doc := read("rule/document-features.document.html"); !strings.Contains(doc, `<span class="owner">docs@example.com</span>`) {
+		t.Error("an email owner is not shown as written")
+	}
+	m := read("map.html")
+	if !strings.Contains(m, `<option value="@example-org/product">@example-org/product</option>`) || !strings.Contains(m, `"owners":["@example-org/product"]`) {
+		t.Error("the lifecycle cannot be narrowed by owner")
+	}
+
+	root := t.TempDir()
+	dir := filepath.Join(root, workflow.Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := "# livw: enabled\nname: a\non: issues\njobs:\n  a:\n    name: a\n    steps:\n      - run: |\n          # livw: Seen first.\n          gh issue pin 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "a.yml"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "CODEOWNERS"), []byte("*.md @docs\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&Builder{Root: root, OutDir: out}).Build(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(read("rule/a.a.html"), `class="owners"`) {
+		t.Error("a rule no line owns has an owners slot")
+	}
+}

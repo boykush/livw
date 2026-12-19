@@ -13,6 +13,8 @@
   {{with .Title}}<span class="site">{{.}}</span>{{end}}
 </header>{{end}}
 
+{{define "owners"}}{{range .}}{{if .Href}}<a class="owner" href="{{.Href}}">{{.Text}}</a>{{else}}<span class="owner">{{.Text}}</span>{{end}}{{end}}{{end}}
+
 {{define "doing"}}<span class="pill tone-{{.Tone}}">{{.Text}}{{with .Arg}} <code>{{.}}</code>{{end}}</span>{{end}}
 
 {{define "cond"}}{{if .Clauses}}<div class="clauses" title="{{.Raw}}">
