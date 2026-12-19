@@ -58,6 +58,24 @@ A schedule is shown as a time, such as "Weekdays at 00:00 UTC", with its cron be
 timezone: Asia/Tokyo
 ```
 
+## Resources
+
+The workflows are read; the resources they rely on on GitHub are declared beside them, one file for each kind under `.github/livw/`. Each file is optional: without it, livw leaves that kind alone.
+
+`livw apply` creates the declared resources missing on GitHub and brings the others up to date. It never deletes: what is on GitHub and not declared is listed and left as it is, and `--dry-run` prints the changes without making them. It takes the token from `GH_TOKEN` or `GITHUB_TOKEN` and the repository from `GITHUB_REPOSITORY` or the git remote. [apply.yml](.github/workflows/apply.yml) runs it whenever a declaration changes on main.
+
+### Labels
+
+`.github/livw/labels.yaml` lists the labels; in a workflow, applying them needs `issues: write`:
+
+```yaml
+- name: triage
+  color: fbca04 # six hex digits, quoted if it starts with #; ededed when left out
+  description: Not read yet
+```
+
+`livw apply` sets each declared label's color and description to what it declares. With the file in place, `livw check` reports a label the workflows add, take off, test for or start on that it does not declare.
+
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.
 
 ## Limits
