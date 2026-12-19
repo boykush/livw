@@ -64,7 +64,7 @@ jobs:
 
       - name: Fetch the Claude Code token
         id: claude-token
-        uses: boykush/workflows/.github/actions/claude-code-token@0e5aa6398d01faefeca7a74736c4facc68bf90c2 # v1.3.0
+        uses: boykush/workflows/.github/actions/claude-code-token@7b40b64cc95e385d3702c1ed8334a8d6b8591e92 # v1.4.0
 
       # No prompt: the label hands over the issue itself as the request, and the
       # action cuts the only branch Claude can push to. No github_token either, so
