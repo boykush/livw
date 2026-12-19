@@ -137,12 +137,12 @@ func (r *reader) shell(script string, first int, env scope) []Action {
 		}
 		wrote := false
 		for _, j := range within {
-			if a, ok := r.action(calls[j], first, n.purpose); ok {
-				out = append(out, a)
-				done[j], wrote = true, true
+			done[j] = true
+			if as := r.action(calls[j], first, n.purpose); len(as) > 0 {
+				out = append(out, as...)
+				wrote = true
 				break
 			}
-			done[j] = true
 		}
 		if !wrote {
 			r.report(at, true, "no call about issues starts below this comment: move it, or name the operation with livw[…]")
@@ -153,35 +153,41 @@ func (r *reader) shell(script string, first int, env scope) []Action {
 			continue
 		}
 		// Looking something up is worth drawing only when it says which issues.
-		if a, ok := r.action(c, first, ""); ok && (a.Writes() || a.Op.Effects[0].Arg != "") {
-			out = append(out, a)
+		for _, a := range r.action(c, first, "") {
+			if a.Writes() || a.Op.Effects[0].Arg != "" {
+				out = append(out, a)
+			}
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Action) int { return a.Line - b.Line })
 	return out
 }
 
-// action puts a call into words, or gives it back unread. ok is false when the
-// call has nothing to do with issues.
-func (r *reader) action(c call, first int, purpose string) (Action, bool) {
+// action puts a call into words, or gives it back unread. It gives nothing for
+// a call that has nothing to do with issues, and one action for each mutation
+// a GraphQL call makes.
+func (r *reader) action(c call, first int, purpose string) []Action {
 	a := Action{Raw: show(c.args), Purpose: purpose, Line: c.line + first - 1}
 	if len(c.args) > 2 && c.args[1] == "api" && slices.Contains(c.args, "graphql") {
-		names := catalog.Mutations(strings.Join(c.args, " "))
-		if len(names) == 0 {
-			return a, false
+		var out []Action
+		for _, op := range catalog.ParseQuery(strings.Join(c.args, " ")) {
+			m := a
+			m.Op, m.Raw = op, "gh api graphql "+op.Name
+			out = append(out, m)
 		}
-		r.report(a.Line, false, "livw does not read GraphQL: name the operation with livw[graphql %s]", names[0])
-		a.Raw, a.Unread = "gh api graphql "+strings.Join(names, " "), true
-		return a, true
+		return out
 	}
 	op, ok, err := catalog.ParseCommand(c.args)
 	if err != nil {
 		r.report(a.Line, false, "livw cannot read `%s` (%v): name the operation with livw[…]", a.Raw, err)
 		a.Unread = true
-		return a, true
+		return []Action{a}
+	}
+	if !ok {
+		return nil
 	}
 	a.Op = op
-	return a, ok
+	return []Action{a}
 }
 
 // command finds gh among the words of a command, where another program may be
@@ -312,7 +318,9 @@ func (r *reader) javascript(script string, first int) []Action {
 				names = append(names, "issues."+m[1])
 			}
 		}
-		names = append(names, catalog.Mutations(l)...)
+		for _, op := range catalog.ParseQuery(l) {
+			names = append(names, op.Name)
+		}
 		for _, name := range names {
 			// Each call takes the notes written since the last one.
 			before := used

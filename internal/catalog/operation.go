@@ -46,7 +46,7 @@ func Parse(text string) (Operation, error) {
 	}
 	op, ok, err := ParseCommand(args)
 	if !ok {
-		return Operation{}, fmt.Errorf("unknown operation %q: write it as `gh issue …`, `gh api …` or `graphql <mutation>`", text)
+		return Operation{}, fmt.Errorf("unknown operation %q: write it as `gh issue …`, `gh project …`, `gh api …` or `graphql <mutation>`", text)
 	}
 	return op, err
 }
@@ -64,6 +64,8 @@ func ParseCommand(args []string) (op Operation, ok bool, err error) {
 		return op, true, err
 	case "api":
 		return parseAPI(args[2:])
+	case "project":
+		return parseProject(args[2], args[3:])
 	}
 	return Operation{}, false, nil
 }
@@ -72,13 +74,17 @@ var repoVar = regexp.MustCompile(`\$\{\{\s*github\.repository\s*\}\}|\$\{?GITHUB
 
 var mutationCall = regexp.MustCompile(`(\w+)\s*\(`)
 
-// Mutations finds the GraphQL mutations about issues that a query names. The
-// query itself is not read, so a script calling one has to say what it does.
-func Mutations(query string) []string {
-	var out []string
+// ParseQuery reads the GraphQL mutations about issues that a query makes, in
+// the order it names them. They are given node ids, which say nothing to a
+// reader, so no effect carries an argument.
+func ParseQuery(query string) []Operation {
+	var out []Operation
 	for _, word := range mutationCall.FindAllStringSubmatch(query, -1) {
-		if _, ok := mutations[word[1]]; ok && !slices.Contains(out, word[1]) {
-			out = append(out, word[1])
+		if slices.ContainsFunc(out, func(op Operation) bool { return op.Name == word[1] }) {
+			continue
+		}
+		if op, err := parseMutation(word[1], nil); err == nil {
+			out = append(out, op)
 		}
 	}
 	return out
@@ -227,6 +233,56 @@ func parseIssue(verb string, args []string) (Operation, error) {
 	}
 	op.Effects = dedupe(op.Effects)
 	return op, nil
+}
+
+// projectCommands are the gh project commands that change an issue's place on a
+// Project. The rest are about the Project itself, not its issues. Each takes
+// the flags here as well as --format, --jq and --template.
+var projectCommands = map[string]map[string]bool{
+	// The value of a flag is true when it takes one.
+	"item-add":     {"--owner": true, "--url": true},
+	"item-edit":    {"--owner": true, "--url": true, "--field": true, "--value": true, "--id": true, "--project-id": true, "--field-id": true, "--single-select-option-id": true, "--iteration-id": true, "--text": true, "--number": true, "--date": true, "--title": true, "--body": true, "--clear": false},
+	"item-archive": {"--owner": true, "--id": true, "--undo": false},
+	"item-delete":  {"--owner": true, "--id": true},
+}
+
+// parseProject reads a gh project command. The Project is named by the number
+// before the flags. item-edit given node ids instead names none, as a node id
+// says nothing to a reader.
+func parseProject(verb string, args []string) (op Operation, ok bool, err error) {
+	flags, ok := projectCommands[verb]
+	if !ok {
+		return Operation{}, false, nil
+	}
+	name := "gh project " + verb
+	number := ""
+	args = detach(args)
+	for i := 0; i < len(args); i++ {
+		arg, _, inline := strings.Cut(args[i], "=")
+		if !strings.HasPrefix(arg, "-") {
+			if number == "" {
+				number = arg
+			}
+			continue
+		}
+		if long, ok := map[string]string{"-q": "--jq", "-t": "--template"}[arg]; ok {
+			arg = long
+		}
+		value, known := flags[arg]
+		if arg == "--format" || arg == "--jq" || arg == "--template" {
+			value, known = true, true
+		}
+		if !known {
+			return Operation{}, true, fmt.Errorf("%s has no option %s", name, arg)
+		}
+		if value && !inline {
+			if i+1 >= len(args) {
+				return Operation{}, true, fmt.Errorf("%s %s needs a value", name, arg)
+			}
+			i++
+		}
+	}
+	return Operation{Surface: CLI, Name: name, Effects: []Effect{{Kind: Project, Arg: number}}}, true, nil
 }
 
 type endpoint struct {
