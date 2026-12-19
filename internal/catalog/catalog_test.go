@@ -52,11 +52,11 @@ func TestEveryKindCanBeDrawn(t *testing.T) {
 			t.Errorf("%s has no tone", k)
 		}
 		i18n.T(i18n.English, "kind."+string(k))
-		if event, typ, ok := strings.Cut(spec.Event, "."); ok && !slices.Contains(catalog.IssueEvents[event], typ) {
+		if event, typ, ok := strings.Cut(spec.Event, "."); ok && !slices.Contains(catalog.Events[event], typ) {
 			t.Errorf("%s raises %s, which GitHub does not", k, spec.Event)
 		}
 	}
-	for event, types := range catalog.IssueEvents {
+	for event, types := range catalog.Events {
 		for _, typ := range types {
 			if name := event + "." + typ; i18n.Event(i18n.English, name) == name {
 				t.Errorf("no words for %s", name)

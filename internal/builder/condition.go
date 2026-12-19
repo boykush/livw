@@ -57,6 +57,7 @@ var names = map[string]string{
 	"github.event.issue.body":                 "body",
 	"github.event.issue.number":               "number",
 	"github.event.issue.pull_request":         "pull-request",
+	"github.event.pull_request.merged":        "pr-merged",
 	"github.event.comment.body":               "comment",
 	"github.event.comment.user.login":         "commenter",
 	"github.event.comment.author_association": "commenter-role",

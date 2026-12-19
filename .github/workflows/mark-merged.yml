@@ -1,0 +1,34 @@
+name: リリース
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  # マージされただけの段階を Issue に残す。検証とリリースは、その先の段階。
+  merged:
+    name: PR がマージされたら、紐づく Issue に release/merged を付ける
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write # label the issues
+      pull-requests: read # read which issues the pull request closes
+    steps:
+      # Auto-closing on merge is off in the repository's settings, so Closes #N
+      # only links the issue, and the issue stays open until it is released.
+      - name: Label the issues it closes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # Closes owner/repo#N links an issue elsewhere, whose number means another issue here.
+          issues=$(gh pr view "$NUMBER" --json closingIssuesReferences --jq '.closingIssuesReferences[]
+            | select(.repository.owner.login + "/" + .repository.name == env.GH_REPO) | .number')
+          for n in $issues; do
+            # livw: マージされたことを残す。
+            gh issue edit "$n" --add-label release/merged
+          done
