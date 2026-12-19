@@ -25,10 +25,11 @@ func (f *facet) count(value, text string) {
 }
 
 // facets gives what to narrow by, and the values of each rule in it: the
-// events it starts on.
+// events it starts on, and the owners of its workflow.
 func (r *renderer) facets() ([]facet, map[*graph.Node]map[string][]string) {
 	lang := r.cfg.Lang
 	trigger := facet{Name: "trigger", Text: i18n.T(lang, "filter.trigger")}
+	owner := facet{Name: "owner", Text: i18n.T(lang, "filter.owner")}
 	values := map[*graph.Node]map[string][]string{}
 	for _, n := range r.graph.InOrder() {
 		var events []string
@@ -39,9 +40,18 @@ func (r *renderer) facets() ([]facet, map[*graph.Node]map[string][]string) {
 			}
 		}
 		values[n] = map[string][]string{trigger.Name: events}
+		if owners := r.owners.Owners(n.Flow.File); len(owners) > 0 {
+			for _, o := range owners {
+				owner.count(o, o)
+			}
+			values[n][owner.Name] = owners
+		}
 	}
-	if len(trigger.Options) == 0 {
-		return nil, values
+	var out []facet
+	for _, f := range []facet{trigger, owner} {
+		if len(f.Options) > 0 {
+			out = append(out, f)
+		}
 	}
-	return []facet{trigger}, values
+	return out, values
 }

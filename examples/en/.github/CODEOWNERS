@@ -1,0 +1,12 @@
+# Who answers for each part of the issue lifecycle. The owners are
+# illustrative: livw shows them on each rule's page as written here.
+*                                        @example-org/maintainers
+
+/.github/workflows/triage-new-issues.yml @example-org/triage
+/.github/workflows/check-bug-reports.yml @example-org/triage @octocat
+/.github/workflows/*-features.yml        @example-org/product
+/.github/workflows/document-features.yml @example-org/docs docs@example.com
+
+# The labels and the Project the workflows rely on.
+/.github/livw/                           @example-org/platform
+/.github/livw/projects/                  @example-org/product

@@ -29,6 +29,8 @@ await markUnread(issue);
 
 `livw --help` describes the form, and `livw check` lists what is left unsaid. [annotate-workflow](plugins/livw/skills/annotate-workflow/SKILL.md) is the skill that has a coding agent write the comments, and [internal/catalog](internal/catalog) is the list of operations and events livw knows.
 
+With a CODEOWNERS file, each rule's page names the owners of its workflow, and of the labels and Projects it relies on, as the file writes them; the list and the lifecycle can be narrowed to one owner. livw reads the file the way GitHub does and asks GitHub nothing. `livw check` notes a line GitHub skips and a pattern that matches no file.
+
 ## Install
 
 [mise](https://mise.jdx.dev/) checks the release's build provenance before installing it:
