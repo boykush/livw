@@ -9,6 +9,11 @@
 <main class="lifecycle">
   <h1 class="sr-only">{{t "nav.lifecycle"}}</h1>
   <form id="filters" role="search">
+    {{- if .Machines}}
+    <div class="views" role="group" aria-label="{{t "view.label"}}">
+      <button type="button" data-view="rules" aria-pressed="true">{{t "view.rules"}}</button>
+      <button type="button" data-view="states" aria-pressed="false">{{t "view.states"}}</button>
+    </div>{{end}}
     <input name="q" type="search" autocomplete="off" aria-label="{{t "filter.search"}}" placeholder="{{t "filter.search"}}">
     {{if .Kinds}}<label>{{t "filter.kind"}}
       <select name="kind"><option value="">{{t "filter.all"}}</option>{{range .Kinds}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>{{end}}
@@ -22,6 +27,8 @@
   <p id="none" hidden class="none">{{t "filter.none"}}</p>
   {{- if not .Items}}<p class="none">{{t "list.empty"}}</p>{{end}}
   <section id="map-section" class="picture">{{template "map" .}}</section>
+  {{- with .Machines}}
+  <section id="states-section" class="picture" hidden>{{template "machines" .}}</section>{{end}}
 </main>
 <script>window.LIVW = {{.Data}};</script>
 <script src="draw.js"></script>

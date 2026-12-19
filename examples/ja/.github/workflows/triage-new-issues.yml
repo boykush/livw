@@ -26,3 +26,9 @@ jobs:
         run: |
           # livw: 未読を区別する。
           gh issue edit "$NUMBER" --add-label triage
+      # livw: ボードで未着手と分かるようにする。
+      - uses: boykush/livw/actions/set-status@main
+        with:
+          project: roadmap
+          status: 未着手
+          token: ${{ steps.app-token.outputs.token }}

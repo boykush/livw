@@ -39,3 +39,57 @@ jobs:
 		t.Errorf("unused %v, want %v", unused, want)
 	}
 }
+
+func TestCheckStatuses(t *testing.T) {
+	src := `on:
+  issues:
+    types: [assigned]
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      # livw: Shows who is on what.
+      - uses: boykush/livw/actions/set-status@0000000
+        with:
+          project: roadmap
+          status: in progress
+          token: ${{ secrets.PROJECTS }}
+      # livw: Shows it is done.
+      - uses: boykush/livw/actions/set-status@0000000
+        with:
+          project: roadmap
+          status: Shipped
+          token: ${{ secrets.PROJECTS }}
+      # livw: Plans it elsewhere.
+      - uses: boykush/livw/actions/set-status@0000000
+        with:
+          project: elsewhere
+          status: Todo
+          token: ${{ secrets.PROJECTS }}
+`
+	w, problems := workflow.Parse(".github/workflows/w.yml", []byte(src))
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	p, found := declare.ParseProject(".github/livw/projects/roadmap/project.yaml", []byte(`owner: o
+number: 1
+fields:
+  Status:
+    options: [{name: Todo}, {name: In progress}]
+`))
+	if len(found) > 0 {
+		t.Fatal(found)
+	}
+	p.Name = "roadmap"
+	var got []string
+	for _, p := range checkStatuses([]*workflow.Workflow{w}, []declare.Project{p}) {
+		got = append(got, p.String())
+	}
+	want := []string{
+		`.github/workflows/w.yml:15: Status "Shipped" is not an option of Project "roadmap": .github/livw/projects/roadmap/project.yaml declares Todo, In progress`,
+		`.github/workflows/w.yml:21: Project "elsewhere" is not declared: there is no .github/livw/projects/elsewhere/project.yaml`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

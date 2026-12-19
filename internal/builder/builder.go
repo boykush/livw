@@ -14,6 +14,7 @@ import (
 
 	"github.com/boykush/livw/internal/catalog"
 	"github.com/boykush/livw/internal/config"
+	"github.com/boykush/livw/internal/declare"
 	"github.com/boykush/livw/internal/graph"
 	"github.com/boykush/livw/internal/i18n"
 	"github.com/boykush/livw/internal/workflow"
@@ -48,15 +49,22 @@ func (b *Builder) Build() error {
 	if len(fatal) > 0 {
 		return errors.Join(fatal...)
 	}
-	r := &renderer{cfg: cfg, graph: graph.Build(flows, cfg.Kinds), source: sourceOf(b.Root), out: b.OutDir}
+	// A declaration livw cannot read is for livw check to report; the site
+	// draws what it can of the rest.
+	d, _, err := declare.Load(b.Root)
+	if err != nil {
+		return err
+	}
+	r := &renderer{cfg: cfg, graph: graph.Build(flows, cfg.Kinds), projects: d.Projects, source: sourceOf(b.Root), out: b.OutDir}
 	return r.render()
 }
 
 type renderer struct {
-	cfg    config.Config
-	graph  *graph.Graph
-	source source
-	out    string
+	cfg      config.Config
+	graph    *graph.Graph
+	projects []declare.Project
+	source   source
+	out      string
 }
 
 func (r *renderer) render() error {
@@ -198,6 +206,7 @@ type eventWords struct {
 type lifecycleView struct {
 	frame
 	Kinds, Starts, Flows []option
+	Machines             []machine
 	Data                 template.JS
 }
 
@@ -238,6 +247,7 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 		}
 		cards = append(cards, c)
 	}
+	v.Machines = r.machines()
 	v.Data, err = script(map[string]any{"rules": cards, "events": events, "words": r.words()})
 	return v, err
 }
