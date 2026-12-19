@@ -1,7 +1,9 @@
 name: Claude への依頼
 
 on:
-  issue_comment:
+  # Only the owner's comments on issues start a run, never a pull request's, and
+  # claude-code-action refuses bots: no one else's text or code is run here.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [created]
 
 permissions: {}
