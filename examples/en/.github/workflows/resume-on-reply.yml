@@ -1,4 +1,4 @@
-# livw
+# livw: enabled
 name: Replies
 on:
   issue_comment:

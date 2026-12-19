@@ -208,7 +208,7 @@ runs:
         label: again
 `)
 	write(".github/actions/node/action.yml", "runs:\n  using: node20\n  main: index.js\n")
-	write(".github/workflows/w.yml", `# livw
+	write(".github/workflows/w.yml", `# livw: enabled
 on:
   issues:
     types: [opened]
@@ -261,43 +261,59 @@ func TestJobPurpose(t *testing.T) {
 	}
 }
 
-func TestMarker(t *testing.T) {
+func TestHead(t *testing.T) {
 	for _, c := range []struct {
 		name, src string
 		want      bool
+		problems  []int // lines
 	}{
-		{"above name", "# livw\nname: x\non: issues\n", true},
-		{"among other comments", "# Why.\n#\n# livw  \nname: x\non: issues\n", true},
-		{"above the first key, with no name", "# livw\non: issues\njobs: {}\n", true},
-		{"after a key above name", "on: issues\n# livw\nname: x\n", true},
-		{"absent", "name: x\non: issues\n", false},
-		{"below name", "name: x\n# livw\non: issues\n", false},
-		{"below the first key, with no name", "on: issues\n# livw\njobs: {}\n", false},
-		{"indented", "  # livw\nname: x\n", false},
-		{"in a script", "on: issues\njobs:\n  a:\n    steps:\n      - run: |\n          # livw\n", false},
-		{"followed by text", "# livw: rules\nname: x\n", false},
-		{"followed by a word", "# livw rules\nname: x\n", false},
-		{"without a space", "#livw\nname: x\n", false},
+		{"enabled above name", "# livw: enabled\nname: x\non: issues\n", true, nil},
+		{"among other comments", "# Why.\n#\n# livw: enabled  \nname: x\non: issues\n", true, nil},
+		{"above the first key, with no name", "# livw: enabled\non: issues\njobs: {}\n", true, nil},
+		{"after a key above name", "on: issues\n# livw: enabled\nname: x\n", true, nil},
+		{"absent", "name: x\non: issues\n", false, nil},
+		{"disabled", "# livw: disabled\nname: x\n", false, nil},
+		{"below name", "name: x\n# livw: enabled\non: issues\n", false, nil},
+		{"below the first key, with no name", "on: issues\n# livw: enabled\njobs: {}\n", false, nil},
+		{"indented", "  # livw: enabled\nname: x\n", false, nil},
+		{"in a script", "on: issues\njobs:\n  a:\n    steps:\n      - run: |\n          # livw: enabled\n", false, nil},
+		{"another value", "# livw: on\nname: x\n", false, []int{1}},
+		{"a purpose", "# livw: Keeps the board tidy.\nname: x\n", false, []int{1}},
+		{"bare", "# livw\nname: x\n", false, []int{1}},
+		{"without a space", "#livw: enabled\nname: x\n", false, []int{1}},
+		{"trailing text", "# livw: enabled, mostly\nname: x\n", false, []int{1}},
+		{"said twice", "# livw: enabled\n# livw: disabled\nname: x\n", false, []int{2}},
+		{"enabled, with another value", "# livw: enabled\n# livw: yes\nname: x\n", true, []int{2}},
 	} {
-		if got := Marked([]byte(c.src)); got != c.want {
-			t.Errorf("%s: got %v", c.name, got)
+		got, problems := Head("w.yml", []byte(c.src))
+		var lines []int
+		for _, p := range problems {
+			lines = append(lines, p.Line)
+			if p.Fatal {
+				t.Errorf("%s: %v is fatal", c.name, p)
+			}
+		}
+		if got != c.want || !slices.Equal(lines, c.problems) {
+			t.Errorf("%s: got %v, %v", c.name, got, problems)
 		}
 	}
 }
 
-// A workflow with no marker is not livw's: none of its rules are read, nor what
-// it leaves unsaid. Only YAML that cannot be read at all is told, and it stops
-// no build.
-func TestLoadReadsOnlyMarkedWorkflows(t *testing.T) {
+// A workflow not enabled is not livw's: none of its rules are read, nor what
+// it leaves unsaid. Only YAML that cannot be read at all, and a head line that
+// is no marker, is told, and neither stops a build.
+func TestLoadReadsOnlyEnabledWorkflows(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, Dir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]string{
-		"rule.yml":   "# livw\n# Why it exists.\nname: Rule\non: issues\njobs:\n  a:\n    steps: []\n",
+		"rule.yml":   "# livw: enabled\n# Why it exists.\nname: Rule\non: issues\njobs:\n  a:\n    steps: []\n",
 		"ci.yml":     "name: CI\non: issues\njobs:\n  a:\n    steps:\n      - run: gh issue close 1\n",
 		"broken.yml": "name: x\non: [push\n",
+		"off.yml":    "# livw: disabled\nname: Off\non: issues\njobs:\n  a:\n    steps:\n      - run: gh issue close 1\n",
+		"odd.yml":    "# livw: maybe\nname: Odd\non: issues\n",
 	}
 	for name, text := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
@@ -311,7 +327,12 @@ func TestLoadReadsOnlyMarkedWorkflows(t *testing.T) {
 	if len(flows) != 1 || flows[0].Key != "rule" || flows[0].Purpose != "Why it exists." {
 		t.Errorf("read %v", flows)
 	}
-	if len(problems) != 1 || problems[0].File != ".github/workflows/broken.yml" || problems[0].Fatal {
+	var told []string
+	for _, p := range problems {
+		told = append(told, fmt.Sprintf("%s:%d %v", p.File, p.Line, p.Fatal))
+	}
+	slices.Sort(told)
+	if want := []string{".github/workflows/broken.yml:1 false", ".github/workflows/odd.yml:1 false"}; !slices.Equal(told, want) {
 		t.Errorf("problems %v", problems)
 	}
 }

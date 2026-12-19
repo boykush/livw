@@ -1,4 +1,4 @@
-# livw
+# livw: enabled
 name: 返信
 on:
   issue_comment:

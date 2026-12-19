@@ -15,11 +15,11 @@
 </div></header>
 <main class="wrap">
   <h1>ワークフローは、もうチームのルールになっている。</h1>
-  <p class="lead">GitHub Actions から読み取る、生きた Definition of Workflow。livw は .github/workflows のうち、name: の上に <code># livw</code> の1行があるワークフローからサイトを作ります。1つのジョブが1つのルールです。トリガー、条件、アクション、目的が分かります。</p>
+  <p class="lead">GitHub Actions から読み取る、生きた Definition of Workflow。livw は .github/workflows のうち、name: の上に <code># livw: enabled</code> の1行があるワークフローからサイトを作ります。1つのジョブが1つのルールです。トリガー、条件、アクション、目的が分かります。</p>
   <a class="btn" href="demo/index.html">デモを開く</a>
 
   <div class="specimen">
-<pre><b># livw</b>
+<pre><b># livw: enabled</b>
 <b># 未読の Issue に着手しない。</b>
 name: 新規 Issue のトリアージ
 on:

@@ -100,7 +100,7 @@ type Problem struct {
 
 func (p Problem) String() string { return fmt.Sprintf("%s:%d: %s", p.File, p.Line, p.Message) }
 
-// Load reads the workflows under root that are marked for livw. Of the others
+// Load reads the workflows under root that are enabled for livw. Of the others
 // only YAML that cannot be read is reported, and it stops no build.
 func Load(root string) ([]*Workflow, []Problem, error) {
 	entries, err := os.ReadDir(filepath.Join(root, Dir))
@@ -119,7 +119,9 @@ func Load(root string) ([]*Workflow, []Problem, error) {
 			return nil, nil, err
 		}
 		file := filepath.ToSlash(filepath.Join(Dir, e.Name()))
-		if !Marked(data) {
+		enabled, marks := Head(file, data)
+		problems = append(problems, marks...)
+		if !enabled {
 			if err := yaml.Unmarshal(data, &yaml.Node{}); err != nil {
 				problems = append(problems, Problem{file, 1, err.Error(), false})
 			}
@@ -139,33 +141,64 @@ func Load(root string) ([]*Workflow, []Problem, error) {
 	return flows, problems, nil
 }
 
-// Marker is the line that makes a workflow one livw reads. It is a comment, as
-// GitHub refuses a key it does not know, and it sits above name: so that the
-// file says so where it begins.
-const Marker = "# livw"
+// The marker is a comment above name: that says whether livw reads the file.
+// It is a comment, as GitHub refuses a key it does not know, and it is its place
+// at the head of the file that tells it from the livw: notes on calls.
+const (
+	Enabled  = "# livw: enabled"
+	Disabled = "# livw: disabled"
+)
 
-// Marked says whether a workflow file has the marker on a line of its own, at
-// the margin, above its name: key, or above its first key when it has no name.
-func Marked(data []byte) bool {
-	first, marker := -1, -1
+// head is a line at the margin that speaks to livw.
+var head = regexp.MustCompile(`^#\s*livw\b`)
+
+// Head says whether a workflow file is enabled for livw by the lines above its
+// name: key, or above its first key when it has none. A file says so at most
+// once, with Enabled or Disabled; any other livw line there is a problem.
+func Head(file string, data []byte) (bool, []Problem) {
+	type mark struct {
+		line int
+		text string
+	}
+	var marks []mark
+	first, name := -1, -1
 	for i, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimRight(line, " \t\r")
 		switch {
-		case line == Marker:
-			if marker < 0 {
-				marker = i
-			}
+		case head.MatchString(line):
+			marks = append(marks, mark{i, line})
 		case line == "" || line == "---" || strings.ContainsAny(line[:1], "# \t-"):
-		default:
-			if first < 0 {
-				first = i
-			}
-			if topName.MatchString(line) {
-				return marker >= 0 && marker < i
-			}
+		case topName.MatchString(line):
+			name = i
+		case first < 0:
+			first = i
+		}
+		if name >= 0 {
+			break
 		}
 	}
-	return marker >= 0 && marker < first
+	end := name
+	if end < 0 {
+		end = first
+	}
+	var problems []Problem
+	enabled, said := false, 0
+	for _, m := range marks {
+		if end < 0 || m.line > end {
+			break
+		}
+		switch m.text {
+		case Enabled, Disabled:
+			said++
+			enabled = m.text == Enabled
+			if said > 1 {
+				problems = append(problems, Problem{file, m.line + 1, "the head of the file says more than once whether livw reads it", false})
+			}
+		default:
+			problems = append(problems, Problem{file, m.line + 1, fmt.Sprintf("%q is not a marker: write %q or %q above name:", m.text, Enabled, Disabled), false})
+		}
+	}
+	return enabled && said == 1, problems
 }
 
 var topName = regexp.MustCompile(`^(name|"name"|'name')\s*:`)
@@ -457,7 +490,7 @@ func paragraph(c string) string {
 	text := ""
 	for line := range strings.SplitSeq(c, "\n") {
 		m := comment.FindStringSubmatch(line)
-		if m != nil && strings.HasPrefix(m[1], "yaml-language-server") || strings.TrimSpace(line) == Marker {
+		if m != nil && strings.HasPrefix(m[1], "yaml-language-server") || head.MatchString(strings.TrimSpace(line)) {
 			continue
 		}
 		if m == nil || m[1] == "" {

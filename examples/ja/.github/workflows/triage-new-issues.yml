@@ -1,4 +1,4 @@
-# livw
+# livw: enabled
 name: トリアージ
 on:
   issues:

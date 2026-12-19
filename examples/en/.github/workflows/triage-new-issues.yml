@@ -1,4 +1,4 @@
-# livw
+# livw: enabled
 name: Triage
 on:
   issues:
