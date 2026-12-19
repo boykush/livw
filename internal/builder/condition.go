@@ -1,6 +1,7 @@
 package builder
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/boykush/livw/internal/expr"
@@ -9,20 +10,25 @@ import (
 
 // token is one segment of a test: a property, an operator or a value. Code
 // keeps what livw has no words for.
-type token struct{ Kind, Text, Path string }
+type token struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+	Path string `json:"path,omitempty"`
+}
 
 // clause is a test in its segments, with the brackets that open before it and
 // close after it, or the word that joins its neighbours.
 type clause struct {
-	Join          string
-	Before, After string
-	Test          []token
+	Join   string  `json:"join,omitempty"`
+	Before string  `json:"before,omitempty"`
+	After  string  `json:"after,omitempty"`
+	Test   []token `json:"test,omitempty"`
 }
 
 // condition is an `if:` as written, and the clauses in it.
 type condition struct {
-	Raw     string
-	Clauses []clause
+	Raw     string   `json:"raw"`
+	Clauses []clause `json:"clauses,omitempty"`
 }
 
 // names says what the paths an `if:` often looks at are. Any other path shows
@@ -106,4 +112,60 @@ func (r *renderer) operand(o expr.Operand) token {
 		return token{Kind: "prop", Text: i18n.T(r.cfg.Lang, "prop."+key), Path: o.Path}
 	}
 	return token{Kind: "path", Text: strings.TrimPrefix(o.Path, "github.event."), Path: o.Path}
+}
+
+// drawn are the tests a picture shows already: the event is the state a line
+// leaves, and so is the label or type the event was about.
+var drawn = map[string]bool{"event": true, "activity": true, "event-label": true, "event-type": true}
+
+// guard names what a job's condition tests, for the lifecycle, where the rule's
+// page has it in full. A test livw has no words for is "…": the name still
+// says there is one.
+func (r *renderer) guard(srcs ...string) string {
+	var out []string
+	add := func(s string) {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	for _, src := range srcs {
+		c := r.condition(src)
+		if c != nil && len(c.Clauses) == 0 {
+			add("…")
+			continue
+		}
+		for _, cl := range c.clauses() {
+			for i, t := range cl.Test {
+				switch {
+				case t.Kind == "code":
+					add("…")
+				case (t.Kind == "prop" || t.Kind == "path" && i == 0) && !r.elsewhere(t, cl.Test):
+					add(t.Text)
+				}
+			}
+		}
+	}
+	return strings.Join(out, i18n.T(r.cfg.Lang, "list.sep"))
+}
+
+func (c *condition) clauses() []clause {
+	if c == nil {
+		return nil
+	}
+	return c.Clauses
+}
+
+// elsewhere says a test is drawn as something other than a guard. A label that
+// is no kind is a state of its own, with a line from it.
+func (r *renderer) elsewhere(t token, test []token) bool {
+	key := names[t.Path]
+	if key != "label" {
+		return drawn[key]
+	}
+	for _, v := range test {
+		if v.Kind == "value" && slices.Contains(r.cfg.Kinds.Labels, v.Text) {
+			return false
+		}
+	}
+	return true
 }

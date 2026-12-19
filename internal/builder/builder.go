@@ -177,9 +177,18 @@ type card struct {
 	From    []graph.Port `json:"from"`
 	Out     []graph.Emit `json:"out"`
 	Does    []doing      `json:"does"`
-	Kinds   []string     `json:"kinds"`
-	Search  string       `json:"search"`
-	starts  []string
+	// Jobs are the ones that do something to an issue, each with what it tests:
+	// an `if:` is a job's, so the box says whose it is.
+	Jobs   []cardJob `json:"jobs"`
+	Kinds  []string  `json:"kinds"`
+	Search string    `json:"search"`
+	starts []string
+}
+
+type cardJob struct {
+	Name  string  `json:"name"`
+	Guard string  `json:"guard,omitempty"`
+	Does  []doing `json:"does"`
 }
 
 type eventWords struct {
@@ -234,9 +243,10 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 // words are the ones the drawing script writes.
 func (r *renderer) words() map[string]string {
 	out := map[string]string{}
-	for _, k := range []string{"outside", "fit", "full"} {
+	for _, k := range []string{"outside", "fit", "full", "stops", "unknown"} {
 		out[k] = i18n.T(r.cfg.Lang, "map."+k)
 	}
+	out["unsaid"] = i18n.T(r.cfg.Lang, "rule.unsaid")
 	return out
 }
 
@@ -256,6 +266,7 @@ func (r *renderer) card(n *graph.Node) card {
 	}
 	for _, j := range n.Flow.Jobs {
 		words = append(words, j.Name, j.If)
+		job := cardJob{Name: j.Name, Guard: r.guard(j.If)}
 		for _, s := range j.Steps {
 			if len(s.Actions) == 0 {
 				continue
@@ -268,8 +279,14 @@ func (r *renderer) card(n *graph.Node) card {
 					if !slices.Contains(c.Does, d) {
 						c.Does = append(c.Does, d)
 					}
+					if !slices.Contains(job.Does, d) {
+						job.Does = append(job.Does, d)
+					}
 				}
 			}
+		}
+		if len(job.Does) > 0 {
+			c.Jobs = append(c.Jobs, job)
 		}
 	}
 	c.Search = strings.Join(slices.DeleteFunc(words, func(w string) bool { return w == "" }), "\n")
@@ -292,26 +309,23 @@ func (r *renderer) doing(e catalog.Effect) doing {
 	return doing{e.Kind, catalog.SpecOf(e.Kind).Tone, i18n.T(r.cfg.Lang, "kind."+string(e.Kind)), e.Arg}
 }
 
-type actionView struct {
-	If                 *condition
-	Purpose, Raw, Href string
-	Unread, Unsaid     bool
-	Does               []doing
+// act is one call a job makes, as its box in the picture writes it out.
+type act struct {
+	If      *condition `json:"if,omitempty"`
+	Purpose string     `json:"purpose,omitempty"`
+	Raw     string     `json:"raw"`
+	Href    string     `json:"href,omitempty"`
+	Unsaid  bool       `json:"unsaid,omitempty"`
+	Does    []doing    `json:"does"`
 	// Stops are the workflows its token keeps from starting, and Unsure those
 	// it may or may not start.
-	Stops, Unsure []string
-}
-
-type jobView struct {
-	ID, Name string
-	If       *condition
-	Actions  []actionView
+	Stops  []string `json:"stops,omitempty"`
+	Unsure []string `json:"unsure,omitempty"`
 }
 
 type ruleView struct {
 	frame
 	Key, Name, Purpose, File, Href string
-	Jobs                           []jobView
 	Data                           template.JS
 }
 
@@ -322,45 +336,62 @@ func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
 		return ruleView{}, err
 	}
 	v := ruleView{frame: around, Key: w.Key, Name: w.Name, Purpose: w.Purpose, File: filepath.Base(w.File), Href: r.source.file(w.File)}
-	for _, j := range w.Jobs {
-		jv := jobView{ID: j.ID, Name: j.Name, If: r.condition(j.If)}
-		for _, s := range j.Steps {
-			for _, a := range s.Actions {
-				av := actionView{If: r.condition(s.If), Purpose: a.Purpose, Raw: a.Raw, Unread: a.Unread, Unsaid: a.Writes() && a.Purpose == "", Does: r.does(a)}
-				href := v.Href
-				if a.File != "" {
-					href = r.source.file(a.File)
-				}
-				if href != "" {
-					av.Href = href + "#L" + strconv.Itoa(a.Line)
-				}
-				for _, e := range a.Op.Effects {
-					emit, ok := graph.EmitOf(e, s.Token)
-					if !ok {
-						continue
-					}
-					for _, l := range r.graph.Next(emit) {
-						switch l.Starts {
-						case graph.StartsNo:
-							av.Stops = append(av.Stops, l.Node.Flow.Name)
-						case graph.StartsUnknown:
-							av.Unsure = append(av.Unsure, l.Node.Flow.Name)
-						}
-					}
-				}
-				jv.Actions = append(jv.Actions, av)
-			}
-		}
-		v.Jobs = append(v.Jobs, jv)
-	}
 	p := r.picture(n)
 	for _, b := range p.Boxes {
 		if b.Type == "near" && root == "" {
 			b.Href = "rule/" + b.Href
 		}
 	}
+	// The picture is the whole page, so it carries what a job tests and what
+	// each of its calls is for, not only their names.
+	for _, j := range w.Jobs {
+		id := "job " + j.ID
+		for _, b := range p.Boxes {
+			if b.ID == id {
+				b.Acts = r.acts(v.Href, j)
+			}
+		}
+		for i, l := range p.Lines {
+			if l.To == id && l.How == "yes" {
+				p.Lines[i].Test = r.condition(j.If)
+			}
+		}
+	}
 	v.Data, err = script(map[string]any{"picture": p, "words": r.words()})
 	return v, err
+}
+
+// acts writes out the calls a job makes.
+func (r *renderer) acts(file string, j *workflow.Job) []act {
+	var out []act
+	for _, s := range j.Steps {
+		for _, a := range s.Actions {
+			av := act{If: r.condition(s.If), Purpose: a.Purpose, Raw: a.Raw, Unsaid: a.Writes() && a.Purpose == "", Does: r.does(a)}
+			href := file
+			if a.File != "" {
+				href = r.source.file(a.File)
+			}
+			if href != "" {
+				av.Href = href + "#L" + strconv.Itoa(a.Line)
+			}
+			for _, e := range a.Op.Effects {
+				emit, ok := graph.EmitOf(e, s.Token)
+				if !ok {
+					continue
+				}
+				for _, l := range r.graph.Next(emit) {
+					switch l.Starts {
+					case graph.StartsNo:
+						av.Stops = append(av.Stops, l.Node.Flow.Name)
+					case graph.StartsUnknown:
+						av.Unsure = append(av.Unsure, l.Node.Flow.Name)
+					}
+				}
+			}
+			out = append(out, av)
+		}
+	}
+	return out
 }
 
 // Inputs are the paths an edit reaches the site through: the workflows, with the

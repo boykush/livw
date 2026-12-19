@@ -35,7 +35,7 @@
       edges.push(seen[key] = { from: from, to: to, how: how, aside: aside || how === 'no' });
     }
     shown.forEach(function (r) {
-      nodes['r ' + r.key] = { id: 'r ' + r.key, type: 'rule', title: r.name, does: r.does.slice(0, 4), href: 'rule/' + encodeURIComponent(r.key) + '.html' };
+      nodes['r ' + r.key] = { id: 'r ' + r.key, type: 'rule', title: r.name, jobs: r.jobs, href: 'rule/' + encodeURIComponent(r.key) + '.html' };
       r.in.forEach(function (p) { if (starts(p)) link(state(p), nodes['r ' + r.key], 'yes'); });
     });
     shown.forEach(function (r) {
