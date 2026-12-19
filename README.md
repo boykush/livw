@@ -62,7 +62,7 @@ timezone: Asia/Tokyo
 
 The workflows are read; the resources they rely on on GitHub are declared beside them, one file for each kind under `.github/livw/`. Each file is optional: without it, livw leaves that kind alone.
 
-`livw apply` creates the declared resources missing on GitHub and brings the others up to date. It never deletes: what is on GitHub and not declared is listed and left as it is, and `--dry-run` prints the changes without making them. It takes the token from `GH_TOKEN` or `GITHUB_TOKEN` and the repository from `GITHUB_REPOSITORY` or the git remote. [apply.yml](.github/workflows/apply.yml) runs it whenever a declaration changes on main.
+`livw apply` creates the declared resources missing on GitHub and brings the others up to date. It deletes only what a declaration says to remove: what is on GitHub and not declared is listed and left as it is, and `--dry-run` prints the changes without making them. It takes the token from `GH_TOKEN` or `GITHUB_TOKEN` and the repository from `GITHUB_REPOSITORY` or the git remote. [apply.yml](.github/workflows/apply.yml) runs it whenever a declaration changes on main.
 
 ### Labels
 
@@ -75,6 +75,34 @@ The workflows are read; the resources they rely on on GitHub are declared beside
 ```
 
 `livw apply` sets each declared label's color and description to what it declares. With the file in place, `livw check` reports a label the workflows add, take off, test for or start on that it does not declare.
+
+### Projects
+
+Each file `.github/livw/projects/<name>.yaml` declares the options of a Project's single-select fields, such as Status. A Status is state the workflows derive and set; unlike a label, no rule starts on it.
+
+```yaml
+owner: boykush # the user or organization the Project belongs to
+number: 6 # as in its URL
+fields:
+  Status:
+    options: # in the order the Project shows them
+      - name: Todo
+      - name: Implementing
+        color: yellow # gray, blue, green, yellow, orange, red, pink or purple
+        description: This is being implemented
+      - name: Done
+    remove: [Stale] # options to delete; optional
+```
+
+`livw apply` writes the options in the declared order. An option keeps its id, found by its name regardless of case, so the items set to it keep their value; a color or description left out keeps the one on GitHub, and a new option is gray. An option on GitHub that is not declared is kept after the declared ones, unless `remove` names it: removing an option takes its value off every item.
+
+GitHub has no way to give a workflow's `GITHUB_TOKEN` a user's Projects, so `livw apply` skips a Project the token cannot reach, says so, and still applies the labels. Apply a user's Project from your own machine, with a token that has the `project` scope:
+
+```bash
+GH_TOKEN=$(gh auth token) livw apply --dry-run
+```
+
+`livw check` reports a malformed Project file. It does not yet compare the Status values a workflow sets with the declared ones: `gh project item-edit` and `updateProjectV2ItemFieldValue` name an option by its id, which only GitHub knows.
 
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.
 

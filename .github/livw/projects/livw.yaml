@@ -1,0 +1,16 @@
+# The Project the issues of this repository move through. Its Status is
+# derived: workflows set it, none starts on it. `livw apply` keeps each
+# option's id, so issues keep their Status; it needs a token that reaches
+# the Project, which GITHUB_TOKEN does not.
+owner: boykush
+number: 6
+fields:
+  Status:
+    options:
+      - name: Todo
+      - name: Implementing
+        description: This is being implemented
+      - name: Merged
+      - name: Staging
+      - name: Verified
+      - name: Done

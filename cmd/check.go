@@ -22,7 +22,8 @@ livw cannot read and no comment names, and every comment that fits no call.
 
 Where .github/livw/labels.yaml exists, also report its malformed entries and
 every label the workflows use that it does not declare. A declared label no
-workflow uses is a note, not a failure.
+workflow uses is a note, not a failure. Report the malformed entries of every
+Project declared under .github/livw/projects as well.
 
 Whether a purpose is still true is for a reader to say.`,
 	Args: cobra.NoArgs,
