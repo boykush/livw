@@ -14,7 +14,8 @@
       <select name="kind"><option value="">{{t "filter.all"}}</option>{{range .Kinds}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>{{end}}
     <label>{{t "filter.trigger"}}
       <select name="on"><option value="">{{t "filter.all"}}</option>{{range .Starts}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
-    <span id="flow" class="chosen" hidden>{{t "filter.flow"}} <b></b></span>
+    <label>{{t "filter.flow"}}
+      <select name="flow"><option value="">{{t "filter.all"}}</option>{{range .Flows}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
     <span id="around" class="chosen" hidden>{{t "filter.around"}} <b></b></span>
     <button id="clear" type="button" hidden class="link">{{t "filter.clear"}}</button>
   </form>

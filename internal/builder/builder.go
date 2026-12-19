@@ -197,8 +197,8 @@ type eventWords struct {
 
 type lifecycleView struct {
 	frame
-	Kinds, Starts []option
-	Data          template.JS
+	Kinds, Starts, Flows []option
+	Data                 template.JS
 }
 
 func (r *renderer) lifecycle() (lifecycleView, error) {
@@ -220,6 +220,9 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 	}
 	for _, n := range r.graph.InOrder() {
 		c := r.card(n)
+		if o := (option{Value: c.Flow, Text: c.File}); !slices.Contains(v.Flows, o) {
+			v.Flows = append(v.Flows, o)
+		}
 		for _, p := range n.In {
 			word(p.Event)
 			o := option{Value: p.Event, Text: i18n.Event(lang, p.Event)}
