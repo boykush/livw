@@ -42,7 +42,7 @@ var ja = map[string]string{
 	"owns.project":   "Project %s のオーナー",
 	"view.label":     "表示",
 	"view.rules":     "ルール",
-	"view.states":    "Status",
+	"view.states":    "ステータス",
 	"state.unset":    "設定するルールがない（人・外部アプリが設定）",
 
 	"prop.event":           "イベント",
