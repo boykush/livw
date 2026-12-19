@@ -23,7 +23,9 @@ livw cannot read and no comment names, and every comment that fits no call.
 Where .github/livw/labels.yaml exists, also report its malformed entries and
 every label the workflows use that it does not declare. A declared label no
 workflow uses is a note, not a failure. Report the malformed entries of every
-Project declared under .github/livw/projects as well.
+Project declared under .github/livw/projects as well, and every value a view's
+filter gives a declared field or a label that is not declared. Whether a
+declared view exists on GitHub is for livw apply to say.
 
 Whether a purpose is still true is for a reader to say.`,
 	Args: cobra.NoArgs,
@@ -45,6 +47,15 @@ Whether a purpose is still true is for a reader to say.`,
 			missing, unused := checkLabels(flows, d.Labels)
 			problems = append(problems, missing...)
 			notes = unused
+		}
+		for _, p := range d.Projects {
+			for _, v := range p.Views {
+				var labels []declare.Label
+				if d.HasLabels {
+					labels = append([]declare.Label{}, d.Labels...)
+				}
+				problems = append(problems, declare.CheckFilter(p, v, labels)...)
+			}
 		}
 		for _, p := range problems {
 			fmt.Println(p)

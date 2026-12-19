@@ -24,11 +24,21 @@ type SelectField struct {
 	Options []Option `json:"options"`
 }
 
-// Project is a Project (v2) with its single-select fields.
+// View is a view of a Project. Layout is the API's name, such as BOARD_LAYOUT.
+type View struct {
+	ID     string `json:"id"`
+	Number int    `json:"number"`
+	Name   string `json:"name"`
+	Layout string `json:"layout"`
+	Filter string `json:"filter"`
+}
+
+// Project is a Project (v2) with its single-select fields and its views.
 type Project struct {
 	ID     string
 	Title  string
 	Fields []SelectField
+	Views  []View
 }
 
 // ErrUnreachable is a Project the token cannot see: it does not exist, or the
@@ -48,6 +58,7 @@ fragment project on ProjectV2 {
   fields(first: 100) {
     nodes { ... on ProjectV2SingleSelectField { id name options { id name color description } } }
   }
+  views(first: 100) { nodes { id number name layout filter } }
 }`
 
 // Project reads Project number of owner, a user or an organization.
@@ -60,6 +71,9 @@ func (c *Client) Project(owner string, number int) (*Project, error) {
 				Fields struct {
 					Nodes []SelectField `json:"nodes"`
 				} `json:"fields"`
+				Views struct {
+					Nodes []View `json:"nodes"`
+				} `json:"views"`
 			} `json:"projectV2"`
 		} `json:"repositoryOwner"`
 	}
@@ -77,7 +91,7 @@ func (c *Client) Project(owner string, number int) (*Project, error) {
 		return nil, fmt.Errorf("%s/%d: %w", owner, number, ErrUnreachable)
 	}
 	p := data.RepositoryOwner.ProjectV2
-	out := &Project{ID: p.ID, Title: p.Title}
+	out := &Project{ID: p.ID, Title: p.Title, Views: p.Views.Nodes}
 	for _, f := range p.Fields.Nodes {
 		// Fields of other types come as empty objects.
 		if f.ID != "" {
@@ -97,6 +111,20 @@ const updateFieldMutation = `mutation($input: UpdateProjectV2FieldInput!) {
 func (c *Client) SetOptions(fieldID string, options []Option) error {
 	input := map[string]any{"fieldId": fieldID, "singleSelectOptions": options}
 	return c.graphQL(updateFieldMutation, map[string]any{"input": input}, nil)
+}
+
+const updateViewMutation = `mutation($input: UpdateProjectV2ViewInput!) {
+  updateProjectV2View(input: $input) { clientMutationId }
+}`
+
+// UpdateView changes a view; changes holds only the inputs to change, among
+// name, layout and filter.
+func (c *Client) UpdateView(viewID string, changes map[string]string) error {
+	input := map[string]any{"viewId": viewID}
+	for k, v := range changes {
+		input[k] = v
+	}
+	return c.graphQL(updateViewMutation, map[string]any{"input": input}, nil)
 }
 
 // GraphQLURL is the GraphQL endpoint beside BaseURL: /graphql on GitHub.com,

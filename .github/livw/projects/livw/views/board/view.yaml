@@ -1,0 +1,5 @@
+# The board of open issues still on their way to release.
+number: 1
+name: Board
+layout: board
+filter: "is:open -status:Done"

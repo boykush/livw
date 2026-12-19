@@ -67,6 +67,7 @@ func apiLabel(l Label) github.Label {
 type Projects interface {
 	Project(owner string, number int) (*github.Project, error)
 	SetOptions(fieldID string, options []github.Option) error
+	UpdateView(viewID string, changes map[string]string) error
 }
 
 // ApplyProject gives each declared field of a Project its declared options,
@@ -114,5 +115,61 @@ func ApplyProject(w io.Writer, gh Projects, d Project, dryRun bool) error {
 			}
 		}
 	}
+	return applyViews(w, gh, d, got.Views, verb, dryRun)
+}
+
+// applyViews brings each declared view up to date. It never creates a view,
+// so a declared number missing on GitHub is an error once the rest is done.
+func applyViews(w io.Writer, gh Projects, d Project, got []github.View, verb func(string) string, dryRun bool) error {
+	var missing []string
+	for _, v := range d.Views {
+		i := slices.IndexFunc(got, func(g github.View) bool { return g.Number == v.Number })
+		if i < 0 {
+			_, _ = fmt.Fprintf(w, "  view %d from %s: no such view; make it in GitHub and declare its number\n", v.Number, v.File)
+			missing = append(missing, v.File)
+			continue
+		}
+		g := got[i]
+		changes, said := map[string]string{}, []string(nil)
+		if v.Name != nil && *v.Name != g.Name {
+			changes["name"] = *v.Name
+			said = append(said, fmt.Sprintf("name %q → %q", g.Name, *v.Name))
+		}
+		if v.Layout != nil && *v.Layout != g.Layout {
+			changes["layout"] = *v.Layout
+			said = append(said, fmt.Sprintf("layout %s → %s", layoutName(g.Layout), layoutName(*v.Layout)))
+		}
+		if v.Filter != nil && *v.Filter != g.Filter {
+			changes["filter"] = *v.Filter
+			said = append(said, fmt.Sprintf("filter %q → %q", g.Filter, *v.Filter))
+		}
+		if len(changes) == 0 {
+			_, _ = fmt.Fprintf(w, "  view %d %q: up to date\n", g.Number, g.Name)
+			continue
+		}
+		_, _ = fmt.Fprintf(w, "  view %d %q: %s %s\n", g.Number, g.Name, verb("update"), strings.Join(said, ", "))
+		if !dryRun {
+			if err := gh.UpdateView(g.ID, changes); err != nil {
+				return err
+			}
+		}
+	}
+	for _, g := range got {
+		if !slices.ContainsFunc(d.Views, func(v View) bool { return v.Number == g.Number }) {
+			_, _ = fmt.Fprintf(w, "  view %d %q: not declared, left as it is\n", g.Number, g.Name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("Project %s/%d has no view numbered as %s declares", d.Owner, d.Number, strings.Join(missing, ", "))
+	}
 	return nil
+}
+
+func layoutName(api string) string {
+	for k, v := range Layouts {
+		if v == api {
+			return k
+		}
+	}
+	return api
 }

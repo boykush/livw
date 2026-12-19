@@ -30,6 +30,8 @@ type Project struct {
 	Owner  string
 	Number int
 	Fields []Field
+	// Views are declared one to a folder in views beside the declaration.
+	Views []View
 }
 
 // Field is a single-select field of a Project, such as Status.

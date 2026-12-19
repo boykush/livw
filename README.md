@@ -102,7 +102,18 @@ A workflow's `GITHUB_TOKEN` reaches no Project, so a workflow applies labels and
 GH_TOKEN=$(gh auth token) livw apply --only projects --dry-run
 ```
 
-`livw check` reports a malformed Project file. It does not yet compare the Status values a workflow sets with the declared ones: `gh project item-edit` and `updateProjectV2ItemFieldValue` name an option by its id, which only GitHub knows.
+Each view has a folder `.github/livw/projects/<name>/views/<view>/`, and its `view.yaml` declares the view; as with `project.yaml`, every other file there is ignored:
+
+```yaml
+number: 2 # as in the view's URL; the view is found by it alone
+name: Release
+layout: board # board, table or roadmap
+filter: "is:open status:Merged,Staging,Verified" # as typed in GitHub's filter box
+```
+
+livw never creates a view: make it in GitHub and write down its number. `livw apply` sets the name, layout and filter a view declares, leaves out what it does not, reports a declared number GitHub has no view for, and lists the views that are not declared without deleting them. Grouping, sorting and a board's column field are not in GitHub's API, so they stay as set in GitHub.
+
+`livw check` reports a malformed Project or view file, and every value a view's filter gives a declared field, such as `status:` or `-status:`, or `label:` that is not declared. Whether a declared view exists is for `livw apply` to say. `livw check` does not yet compare the Status values a workflow sets with the declared ones: `gh project item-edit` and `updateProjectV2ItemFieldValue` name an option by its id, which only GitHub knows.
 
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.
 

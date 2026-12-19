@@ -162,6 +162,8 @@ type fakeProjects struct {
 	project github.Project
 	// inputs are the inputs of every updateProjectV2Field.
 	inputs []map[string]any
+	// viewInputs are those of every updateProjectV2View.
+	viewInputs []map[string]any
 }
 
 func (f *fakeProjects) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -189,8 +191,27 @@ func (f *fakeProjects) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			nodes = append(nodes, fl)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"repositoryOwner": map[string]any{
-			"projectV2": map[string]any{"id": f.project.ID, "title": f.project.Title, "fields": map[string]any{"nodes": nodes}},
+			"projectV2": map[string]any{"id": f.project.ID, "title": f.project.Title, "fields": map[string]any{"nodes": nodes},
+				"views": map[string]any{"nodes": f.project.Views}},
 		}}})
+	case strings.Contains(req.Query, "updateProjectV2View"):
+		input := req.Variables["input"].(map[string]any)
+		f.viewInputs = append(f.viewInputs, input)
+		for i, v := range f.project.Views {
+			if v.ID != input["viewId"] {
+				continue
+			}
+			if s, ok := input["name"].(string); ok {
+				f.project.Views[i].Name = s
+			}
+			if s, ok := input["layout"].(string); ok {
+				f.project.Views[i].Layout = s
+			}
+			if s, ok := input["filter"].(string); ok {
+				f.project.Views[i].Filter = s
+			}
+		}
+		_, _ = w.Write([]byte(`{"data":{"updateProjectV2View":{"clientMutationId":null}}}`))
 	case strings.Contains(req.Query, "updateProjectV2Field"):
 		input := req.Variables["input"].(map[string]any)
 		f.inputs = append(f.inputs, input)

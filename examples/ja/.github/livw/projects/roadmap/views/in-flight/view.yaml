@@ -1,0 +1,6 @@
+# 例示用で、Project と同じく実在しない。view は GitHub で作り、その番号で
+# 見つけて、残りを `livw apply` が合わせる。
+number: 1
+name: 進行中
+layout: board
+filter: "is:open status:作業中,レビュー中 -label:needs-info"

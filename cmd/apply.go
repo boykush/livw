@@ -35,6 +35,10 @@ what a declaration says to remove.
   .github/livw/projects/<name>/project.yaml    a Project's single-select
                                                fields, such as Status: their
                                                options, in order
+  .github/livw/projects/<name>/views/<view>/view.yaml
+                                               a view of it, found by its
+                                               number: name, layout, filter.
+                                               apply never creates one
 
 An option of a Project keeps its id, so the items set to it keep their value.
 One on GitHub and not declared is kept after the declared ones, unless the

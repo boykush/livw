@@ -1,0 +1,6 @@
+# Illustrative, like the Project it belongs to. The view is made in GitHub;
+# its number found it, and `livw apply` sets the rest.
+number: 1
+name: In flight
+layout: board
+filter: 'is:open status:"In progress","In review" -label:needs-info'

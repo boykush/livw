@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/boykush/livw/internal/workflow"
@@ -74,7 +75,52 @@ func Load(root string) (*Declarations, []workflow.Problem, error) {
 		}
 		p, found := ParseProject(file, data)
 		problems = append(problems, found...)
+		views, found, err := loadViews(root, dir)
+		if err != nil {
+			return nil, nil, err
+		}
+		p.Views = views
+		problems = append(problems, found...)
 		d.Projects = append(d.Projects, p)
 	}
 	return d, problems, nil
+}
+
+// ViewFile is the name of a view's declaration in its folder.
+const ViewFile = "view.yaml"
+
+// loadViews reads the views declared in dir/views, one folder for each.
+func loadViews(root, dir string) ([]View, []workflow.Problem, error) {
+	entries, err := os.ReadDir(filepath.Join(root, dir, "views"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	var views []View
+	var problems []workflow.Problem
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		vdir := dir + "/views/" + e.Name()
+		file := vdir + "/" + ViewFile
+		data, err := os.ReadFile(filepath.Join(root, file))
+		if errors.Is(err, fs.ErrNotExist) {
+			problems = append(problems, workflow.Problem{File: vdir, Line: 1, Message: fmt.Sprintf("the folder has no %s declaring its view", ViewFile)})
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		v, found := ParseView(file, data)
+		problems = append(problems, found...)
+		if i := slices.IndexFunc(views, func(w View) bool { return w.Number == v.Number }); v.Number > 0 && i >= 0 {
+			problems = append(problems, workflow.Problem{File: file, Line: 1, Message: fmt.Sprintf("view %d is declared again, first in %s", v.Number, views[i].File)})
+			continue
+		}
+		views = append(views, v)
+	}
+	return views, problems, nil
 }
