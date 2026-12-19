@@ -54,8 +54,8 @@ type Option struct {
 	Line        int
 }
 
-// StatusField is the field the set-status action sets, GitHub's own name for
-// where an item stands.
+// StatusField is GitHub's own name for the field that says where an item
+// stands, which the lifecycle draws as a state machine.
 const StatusField = "Status"
 
 // Status is the Project's Status field, if it declares one.
@@ -65,24 +65,6 @@ func (p Project) Status() (Field, bool) {
 		return Field{}, false
 	}
 	return p.Fields[i], true
-}
-
-// Option finds an option by its name regardless of case, as apply does.
-func (f Field) Option(name string) (Option, bool) {
-	i := slices.IndexFunc(f.Options, func(o Option) bool { return strings.EqualFold(o.Name, name) })
-	if i < 0 {
-		return Option{}, false
-	}
-	return f.Options[i], true
-}
-
-// FindProject finds a declared Project by its folder.
-func FindProject(projects []Project, name string) (Project, bool) {
-	i := slices.IndexFunc(projects, func(p Project) bool { return p.Name == name })
-	if i < 0 {
-		return Project{}, false
-	}
-	return projects[i], true
 }
 
 // ParseProject reads the declaration of a Project.

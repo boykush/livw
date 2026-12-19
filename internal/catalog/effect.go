@@ -32,11 +32,8 @@ const (
 	Unfield       Kind = "unfield"
 	Relate        Kind = "relate"
 	Project       Kind = "project"
-	// Status is a Project's Status set by the set-status action: state the
-	// workflows derive, which no workflow starts on.
-	Status Kind = "status"
-	Branch Kind = "branch"
-	Read   Kind = "read"
+	Branch        Kind = "branch"
+	Read          Kind = "read"
 )
 
 // Tone is the colour a kind is drawn in.
@@ -65,7 +62,7 @@ type Spec struct {
 // Kinds describes every kind, in the order the filter offers them.
 var Kinds = []Kind{
 	Open, Label, Unlabel, Assign, Unassign, Comment, EditComment, DeleteComment,
-	Edit, Type, Untype, Milestone, Demilestone, Field, Unfield, Relate, Project, Status, Branch,
+	Edit, Type, Untype, Milestone, Demilestone, Field, Unfield, Relate, Project, Branch,
 	Pin, Unpin, Lock, Unlock, Transfer, Reopen, Close, Delete, Read,
 }
 
@@ -95,7 +92,6 @@ var specs = map[Kind]Spec{
 	Unfield:       {"issues.field_removed", Gray, false},
 	Relate:        {"", Gray, false},
 	Project:       {"", Gray, false},
-	Status:        {"", Amber, false},
 	Branch:        {"", Gray, false},
 	Read:          {"", Gray, false},
 }

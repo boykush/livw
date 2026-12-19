@@ -336,36 +336,3 @@ func TestLoadReadsOnlyEnabledWorkflows(t *testing.T) {
 		t.Errorf("problems %v", problems)
 	}
 }
-
-func TestSetStatus(t *testing.T) {
-	src := `on:
-  issues:
-    types: [assigned]
-jobs:
-  j:
-    runs-on: ubuntu-latest
-    steps:
-      # livw: Shows who is on what.
-      - uses: boykush/livw/actions/set-status@0000000
-        with:
-          project: roadmap
-          status: In progress
-          token: ${{ steps.app.outputs.token }}
-      - uses: boykush/livw/actions/set-status@0000000
-        with:
-          project: roadmap
-`
-	w, problems := Parse(".github/workflows/w.yml", []byte(src))
-	if len(problems) != 1 || !problems[0].Fatal || problems[0].Line != 14 {
-		t.Fatalf("problems %v", problems)
-	}
-	s := w.Jobs[0].Steps[0]
-	if len(s.Actions) != 1 || s.Token != TokenOther {
-		t.Fatalf("step %+v", s)
-	}
-	a := s.Actions[0]
-	want := catalog.Effect{Kind: catalog.Status, Arg: "In progress"}
-	if a.Project != "roadmap" || a.Purpose != "Shows who is on what." || a.Line != 9 || a.Op.Effects[0] != want {
-		t.Errorf("action %+v", a)
-	}
-}

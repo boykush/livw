@@ -1,6 +1,7 @@
 package builder
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -483,45 +484,25 @@ func TestOwners(t *testing.T) {
 	}
 }
 
-// The Status of a Project is a state machine: its options in their order, and
-// the rules that set each as the transitions into it.
+// The Status of a Project is drawn as a state machine, its options the states
+// in their declared order.
 func TestStatusAsAStateMachine(t *testing.T) {
 	root := filepath.Join("..", "..", "examples", "en")
-	cfg, err := config.Load(filepath.Join(root, config.File))
-	if err != nil {
-		t.Fatal(err)
-	}
 	d, _, err := declare.Load(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &renderer{cfg: cfg, graph: example(t, "en"), decl: d}
+	r := &renderer{decl: d}
 	machines := r.machines()
-	if len(machines) != 1 || machines[0].Project != "roadmap" {
+	if len(machines) != 1 || machines[0].Project != "roadmap" || machines[0].Rows != 5 {
 		t.Fatalf("machines %+v", machines)
 	}
 	var got []string
 	for _, s := range machines[0].States {
-		var in []string
-		for _, tr := range s.In {
-			in = append(in, tr.Href)
-		}
-		got = append(got, s.Name+" <- "+strings.Join(in, " "))
+		got = append(got, fmt.Sprintf("%d %s %s", s.Row, s.Name, s.Tone))
 	}
-	want := []string{
-		"Todo <- rule/triage-new-issues.triage.html",
-		"In progress <- rule/start-work.start.html",
-		"In review <- ",
-		"Done <- rule/document-features.document.html",
-	}
+	want := []string{"2 Todo gray", "3 In progress amber", "4 In review blue", "5 Done purple"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
-	}
-	done := machines[0].States[3].In[0]
-	if done.Guard == nil || done.Trigger != "Closed" || done.Row != 5 {
-		t.Errorf("done %+v", done)
-	}
-	if machines[0].States[0].In[0].Trigger != "Opened, Reopened" {
-		t.Errorf("todo %+v", machines[0].States[0].In[0])
 	}
 }

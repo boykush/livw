@@ -70,9 +70,6 @@ type Action struct {
 	// File is the action file the call is written in, where that is not the
 	// workflow's own.
 	File string
-	// Project is the folder of the Project a set-status call sets the Status
-	// on, empty for every other call.
-	Project string
 	// Unread marks a call about issues that livw could not put into words, and
 	// that no comment names. It is drawn as just that, never guessed at.
 	Unread bool
@@ -343,28 +340,17 @@ func (r *reader) step(n *yaml.Node, env scope) *Step {
 	}
 
 	// An action with no script of its own is annotated in the YAML above it.
-	// livw reads what set-status does from its inputs, so a note above it
-	// only says what for.
 	comments := []*yaml.Node{n}
 	for i := 0; i < len(n.Content) && n.Kind == yaml.MappingNode; i += 2 {
 		comments = append(comments, n.Content[i])
 	}
-	status := strings.HasPrefix(uses, catalog.SetStatus+"@")
-	purpose := ""
 	for _, c := range comments {
 		if c.HeadComment != "" {
 			lines := strings.Split(c.HeadComment, "\n")
 			for _, note := range notesIn(lines, c.Line-len(lines)) {
-				if status && note.op == "" {
-					purpose = join(purpose, note.purpose)
-					continue
-				}
 				s.Actions = append(s.Actions, r.named(note)...)
 			}
 		}
-	}
-	if status {
-		s.Actions = append(s.Actions, r.setStatus(get(n, "uses"), with, purpose)...)
 	}
 
 	if strings.HasPrefix(uses, "actions/github-script@") {
@@ -398,21 +384,6 @@ func (r *reader) step(n *yaml.Node, env scope) *Step {
 		}
 	}
 	return s
-}
-
-// setStatus reads a step that uses livw's set-status action: the Project is
-// named by its folder under .github/livw/projects, and the Status by an option
-// declared there.
-func (r *reader) setStatus(uses, with *yaml.Node, purpose string) []Action {
-	project, status := get(with, "project"), get(with, "status")
-	if project == nil || status == nil || strings.TrimSpace(project.Value) == "" || strings.TrimSpace(status.Value) == "" {
-		r.report(uses.Line, true, "%s needs the inputs project and status", catalog.SetStatus)
-		return nil
-	}
-	p, value := strings.TrimSpace(project.Value), strings.TrimSpace(status.Value)
-	op := catalog.Operation{Surface: catalog.Action, Name: catalog.SetStatus, Effects: []catalog.Effect{{Kind: catalog.Status, Arg: value}}}
-	raw := fmt.Sprintf("%s project=%s status=%s", catalog.SetStatus, p, value)
-	return []Action{{Op: op, Raw: raw, Purpose: purpose, Line: uses.Line, Project: p}}
 }
 
 func firstLine(script *yaml.Node) int {
