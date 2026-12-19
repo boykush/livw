@@ -298,7 +298,7 @@ func (r *renderer) triggers(w *workflow.Workflow) []string {
 			out = append(out, strings.TrimSpace(i18n.Event(lang, t.Event)+" "+strings.Join(said, ", ")))
 			continue
 		}
-		if _, ok := catalog.IssueEvents[t.Event]; !ok {
+		if _, ok := catalog.Events[t.Event]; !ok {
 			out = append(out, i18n.Event(lang, t.Event))
 			continue
 		}

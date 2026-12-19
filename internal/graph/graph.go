@@ -324,7 +324,7 @@ func eachSet(labels []string, try func(map[string]bool) bool) bool {
 func ports(w *workflow.Workflow, j *workflow.Job) []Port {
 	var out []Port
 	for _, t := range w.Triggers {
-		if _, ok := catalog.IssueEvents[t.Event]; !ok {
+		if _, ok := catalog.Events[t.Event]; !ok {
 			out = append(out, Port{Event: t.Event})
 			continue
 		}

@@ -134,7 +134,7 @@ func Load(root string) ([]*Workflow, []Problem, error) {
 // AboutIssues says whether the workflow starts on an issue or changes one.
 func (w *Workflow) AboutIssues() bool {
 	for _, t := range w.Triggers {
-		if _, ok := catalog.IssueEvents[t.Event]; ok {
+		if _, ok := catalog.Events[t.Event]; ok {
 			return true
 		}
 	}
@@ -222,7 +222,7 @@ func (r *reader) triggers(on *yaml.Node) []Trigger {
 		}
 	}
 	for _, t := range out {
-		known, ok := catalog.IssueEvents[t.Event]
+		known, ok := catalog.Events[t.Event]
 		for _, typ := range t.Types {
 			if ok && !slices.Contains(known, typ) {
 				r.report(t.Line, true, "%s has no activity type %q", t.Event, typ)

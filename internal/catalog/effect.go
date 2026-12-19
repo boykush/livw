@@ -99,15 +99,19 @@ var specs = map[Kind]Spec{
 // SpecOf describes a kind.
 func SpecOf(k Kind) Spec { return specs[k] }
 
-// IssueEvents are the activity types of the events the MVP follows, as listed in
+// Events are the activity types of the events livw follows, as listed in
 // https://docs.github.com/actions/reference/workflows-and-actions/events-that-trigger-workflows
-var IssueEvents = map[string][]string{
+// A pull request is followed as what carries an issue's work.
+var Events = map[string][]string{
 	"issues": {
 		"opened", "edited", "deleted", "transferred", "pinned", "unpinned", "closed", "reopened",
 		"assigned", "unassigned", "labeled", "unlabeled", "locked", "unlocked", "milestoned",
 		"demilestoned", "typed", "untyped", "field_added", "field_removed", "status_changed",
 	},
 	"issue_comment": {"created", "edited", "deleted"},
+	"pull_request": {
+		"opened", "edited", "closed", "reopened", "synchronize", "converted_to_draft", "ready_for_review", "assigned", "unassigned", "labeled", "unlabeled", "locked", "unlocked", "review_requested", "review_request_removed", "auto_merge_enabled", "auto_merge_disabled", "milestoned", "demilestoned", "enqueued", "dequeued",
+	},
 }
 
 // ToneOf is the colour of an event: that of the operation raising it.

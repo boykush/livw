@@ -123,7 +123,7 @@ func (r *renderer) before(p *picture, n *graph.Node, port graph.Port) *box {
 			b.Small = strings.Join(crons, "\n")
 		}
 	}
-	_, b.People = catalog.IssueEvents[strings.Split(port.Event, ".")[0]]
+	_, b.People = catalog.Events[strings.Split(port.Event, ".")[0]]
 	s := p.box(b)
 	for _, l := range others(r.graph.Before(port), n) {
 		if l.Starts != graph.StartsNo {
