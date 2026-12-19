@@ -27,12 +27,16 @@ type box struct {
 	Href   string       `json:"href,omitempty"`
 	Does   []doing      `json:"does,omitempty"`
 	People bool         `json:"people,omitempty"`
+	// Acts are a job's calls written out, where the picture is the whole page.
+	Acts []act `json:"acts,omitempty"`
 }
 
 type line struct {
 	From string `json:"from"`
 	To   string `json:"to"`
 	How  string `json:"how"`
+	// Test is what the job a line leads to tests before it runs.
+	Test *condition `json:"test,omitempty"`
 }
 
 type picture struct {
@@ -59,7 +63,7 @@ func (p *picture) line(from, to *box, how string) {
 			return
 		}
 	}
-	p.Lines = append(p.Lines, line{from.ID, to.ID, how})
+	p.Lines = append(p.Lines, line{From: from.ID, To: to.ID, How: how})
 }
 
 // picture draws one workflow from what starts it to what it leaves behind, with
@@ -68,7 +72,7 @@ func (r *renderer) picture(n *graph.Node) picture {
 	p := picture{}
 	jobs := map[string]*box{}
 	for _, j := range n.Flow.Jobs {
-		b := box{ID: "job " + j.ID, Type: "job", Title: j.Name, Href: "#" + j.ID}
+		b := box{ID: "job " + j.ID, Type: "job", Title: j.Name}
 		for _, s := range j.Steps {
 			for _, a := range s.Actions {
 				for _, d := range r.does(a) {

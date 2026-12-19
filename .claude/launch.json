@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "livw", "runtimeExecutable": "mise", "runtimeArgs": ["x", "--", "go", "run", ".", "serve", "-C", "examples/ja"], "port": 3000 }
+    { "name": "livw", "runtimeExecutable": "mise", "runtimeArgs": ["x", "--", "go", "run", ".", "serve", "-C", "examples/ja"], "port": 3000 },
+    { "name": "livw-self", "runtimeExecutable": "mise", "runtimeArgs": ["x", "--", "go", "run", ".", "serve", "-p", "3001", "-o", "dist/self"], "port": 3001 }
   ]
 }

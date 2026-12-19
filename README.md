@@ -13,7 +13,7 @@ This is a prototype. It follows `issues` and `issue_comment`.
 gh issue edit "$NUMBER" --add-label triage
 ```
 
-livw reads what a script does from the script, so a comment only says why. Where it cannot read the call, the comment names the operation too:
+livw reads what a script does from the script, so a comment says what the call is for. Where it cannot read the call, the comment names the operation too:
 
 ```js
 // livw[gh issue edit --add-label triage]: Tells unread issues apart.

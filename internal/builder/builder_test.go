@@ -179,6 +179,10 @@ func TestBuild(t *testing.T) {
 			t.Errorf("%s carries a workflow's name as markup", page)
 		}
 	}
+	// The picture is all a rule's page has, so what a call is for is in it.
+	if html, _ := os.ReadFile(filepath.Join(out, "rule/a.html")); !strings.Contains(string(html), `"purpose":"Seen first."`) {
+		t.Error("rule/a.html does not say what the call is for")
+	}
 	write(strings.Replace(src, "livw: Seen", "livw[pin it]: Seen", 1))
 	if err := b.Build(); err == nil || !strings.Contains(err.Error(), "a.yml:7") {
 		t.Errorf("an unreadable annotation built: %v", err)
@@ -265,5 +269,33 @@ func TestScheduleInWords(t *testing.T) {
 	}
 	if err := (&Builder{Root: root, OutDir: out}).Build(); err == nil || !strings.Contains(err.Error(), "timezone") {
 		t.Errorf("an unknown zone built: %v", err)
+	}
+}
+
+// A job's guard names what it tests and the lifecycle shows nowhere else: not
+// the event that starts it, nor a label that is a state with a line of its own.
+func TestGuardsNameWhatAJobTests(t *testing.T) {
+	g := example(t, "en")
+	r := &renderer{cfg: config.Config{Lang: "en", Kinds: config.Kinds{Labels: []string{"bug", "feature", "docs"}}}, graph: g}
+	guards := func(key string) []string {
+		var out []string
+		for _, j := range r.card(node(t, g, key)).Jobs {
+			out = append(out, j.Name+" ["+j.Guard+"]")
+		}
+		return out
+	}
+	for key, want := range map[string][]string{
+		"triage-new-issues": {"Queue for triage []"},
+		// A condition is a job's, so each branch keeps its own.
+		"check-bug-reports": {"No steps [Label, Body]", "Steps given [Label, Body]"},
+		// needs-info is a state the lifecycle draws, so only the rest is named.
+		"resume-on-reply": {"Reporter replied [Pull request, Commenter, Author]"},
+	} {
+		if got := guards(key); !slices.Equal(got, want) {
+			t.Errorf("%s:\n%s", key, strings.Join(got, "\n"))
+		}
+	}
+	if got := r.guard("format('{0}', github.actor) == 'x'"); got != "…" {
+		t.Errorf("a test with no words is %q", got)
 	}
 }

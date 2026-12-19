@@ -12,10 +12,63 @@
     return n;
   }
 
+  // cond writes a condition out: its clauses in words, or the code where livw
+  // has none.
+  function cond(c) {
+    if (!c.clauses) return el('code', 'cond', c.raw);
+    var all = el('div', 'clauses');
+    all.title = c.raw;
+    c.clauses.forEach(function (k) {
+      if (k.join) { all.append(el('span', 'join', k.join)); return; }
+      var one = el('span', 'clause'), test = el('span', 'test');
+      if (k.before) one.append(el('span', 'join', k.before));
+      (k.test || []).forEach(function (t) {
+        var part = el('span', t.kind, t.text);
+        if (t.path) part.title = t.path;
+        test.append(part);
+      });
+      one.append(test);
+      if (k.after) one.append(el('span', 'join', k.after));
+      all.append(one);
+    });
+    return all;
+  }
+
+  // act writes out one call of a job: what it does, what for, and where.
+  function act(a) {
+    var row = el('div', 'act'), pills = el('div', 'pills');
+    a.does.forEach(function (d) {
+      var pill = el('span', 'pill tone-' + d.tone, d.text + (d.arg ? ' ' : ''));
+      if (d.arg) pill.append(el('code', '', d.arg));
+      pills.append(pill);
+    });
+    row.append(pills);
+    if (a.purpose) row.append(el('p', '', a.purpose));
+    else if (a.unsaid) row.append(el('p', 'quiet', words.unsaid));
+    if (a.if) row.append(cond(a.if));
+    [['stops', 'stops'], ['unsure', 'quiet']].forEach(function (n) {
+      if (a[n[0]]) row.append(el('p', n[1], [n[0] === 'stops' ? words.stops : words.unknown].concat(a[n[0]]).join('\n')));
+    });
+    var call = el(a.href ? 'a' : 'code', 'call', a.raw);
+    if (a.href) call.href = a.href;
+    row.append(call);
+    return row;
+  }
+
+  // does writes what a job does to an issue, a line for each kind.
+  function does(to, list) {
+    list.forEach(function (d) {
+      var row = el('span', 'does', d.text + ' ');
+      if (d.arg) row.append(el('code', '', d.arg));
+      to.append(row);
+    });
+  }
+
   // box makes the element for a node: { type, title, small, hint, tone, code, href,
-  // does, people, pressed, press }.
+  // does, jobs, acts, people, pressed, press }. A rule's jobs each say what they
+  // test, since a condition is a job's and not the workflow's.
   function box(n) {
-    var b = el(n.href ? 'a' : n.press ? 'button' : 'div', 'node ' + n.type + (n.tone ? ' tone-' + n.tone : ''));
+    var b = el(n.href ? 'a' : n.press ? 'button' : 'div', 'node ' + n.type + (n.tone ? ' tone-' + n.tone : '') + (n.acts ? ' whole' : ''));
     if (n.href) b.href = n.href;
     if (n.press) {
       b.type = 'button';
@@ -29,11 +82,15 @@
       if (n.hint) small.title = n.hint;
       b.append(small);
     }
-    (n.does || []).forEach(function (d) {
-      var row = el('span', 'does', d.text + ' ');
-      if (d.arg) row.append(el('code', '', d.arg));
+    (n.acts || []).forEach(function (a) { b.append(act(a)); });
+    (n.jobs || []).forEach(function (j) {
+      var row = el('span', 'part');
+      if (j.guard) row.append(el('span', 'guard named', '[' + j.guard + ']'), ' ');
+      row.append(j.name);
       b.append(row);
+      does(b, j.does);
     });
+    if (!n.acts && !n.jobs) does(b, n.does || []);
     if (n.people) {
       var who = el('span', 'person');
       who.title = words.outside;
@@ -65,15 +122,17 @@
     }).forEach(function (n) { if (!mark[n.id]) visit(n); });
 
     function line(e) { return { e: e, a: e.back ? e.to : e.from, b: e.back ? e.from : e.to }; }
+    // A test is written in a column of its own, between the two ends.
+    function step(l) { return l.e.tag ? 2 : 1; }
     var lines = g.edges.filter(function (e) { return !e.aside; }).map(line);
     order.forEach(function (n) {
-      lines.forEach(function (l) { if (l.a === n) l.b.col = Math.max(l.b.col, n.col + 1); });
+      lines.forEach(function (l) { if (l.a === n) l.b.col = Math.max(l.b.col, n.col + step(l)); });
     });
     // A start nothing leads to sits right before the rule it begins.
     g.nodes.forEach(function (n) {
       if (lines.some(function (l) { return l.b === n; })) return;
-      var next = lines.filter(function (l) { return l.a === n; }).map(function (l) { return l.b.col; });
-      if (next.length) n.col = Math.max(0, Math.min.apply(null, next) - 1);
+      var next = lines.filter(function (l) { return l.a === n; }).map(function (l) { return l.b.col - step(l); });
+      if (next.length) n.col = Math.max(0, Math.min.apply(null, next));
     });
 
     g.edges.forEach(function (e) {
@@ -89,6 +148,8 @@
       l.via = [l.a];
       for (var c = l.a.col + 1; c < l.b.col; c++) {
         var d = { col: c, w: 0, h: 6, bend: true };
+        // The guard sits next to what it guards, where the line arrives.
+        if (l.e.tag && c === l.b.col - 1) { d.w = l.e.tag.offsetWidth; d.h = l.e.tag.offsetHeight; l.e.at = d; }
         put(d);
         l.via.push(d);
       }
@@ -160,7 +221,8 @@
   }
 
   // draw puts a graph on the page: { nodes, edges }, where an edge is
-  // { from, to, how, aside } and an aside line does not count as a step onward.
+  // { from, to, how, aside, test } and an aside line does not count as a step onward.
+  // A test is what the job at the line's end tests, written beside the line.
   window.drawGraph = function (g) {
     last = g;
     map.textContent = '';
@@ -170,6 +232,12 @@
     map.append(canvas);
     g.nodes.forEach(function (n) { n.el = box(n); canvas.append(n.el); });
     g.nodes.forEach(function (n) { n.w = n.el.offsetWidth; n.h = n.el.offsetHeight; });
+    g.edges.forEach(function (e) {
+      e.tag = e.at = null;
+      if (!e.test) return;
+      canvas.append(e.tag = el('div', 'guard whole'));
+      e.tag.append(cond(e.test));
+    });
     var size = arrange(g);
     var lines = svg('svg', { 'class': 'lines', width: size.w, height: size.h });
     var defs = svg('defs', {});
@@ -199,6 +267,13 @@
       lines.append(path);
     });
     canvas.prepend(lines);
+    g.edges.forEach(function (e) {
+      if (!e.tag) return;
+      // With no column between the ends, there is no room to write it.
+      if (!e.at) { e.tag.remove(); e.tag = null; return; }
+      e.tag.style.left = e.at.x + (e.at.w - e.tag.offsetWidth) / 2 + 'px';
+      e.tag.style.top = e.at.y + 'px';
+    });
     g.nodes.forEach(function (n) {
       n.el.style.left = n.x + 'px';
       n.el.style.top = n.y + 'px';
@@ -208,6 +283,7 @@
         g.edges.forEach(function (e) {
           if (e.from !== n && e.to !== n) return;
           e.el.classList.toggle('on', on);
+          if (e.tag) e.tag.classList.toggle('on', on);
           e.from.el.classList.toggle('on', on);
           e.to.el.classList.toggle('on', on);
         });
@@ -218,6 +294,7 @@
     ['from', 'no', 'unknown'].forEach(function (how) {
       document.querySelector('[data-legend="' + how + '"]').hidden = !g.edges.some(function (e) { return e.how === how; });
     });
+    document.querySelector('[data-legend="guard"]').hidden = !map.querySelector('.guard.named');
     document.querySelector('[data-legend="outside"]').hidden = !map.querySelector('.person');
     document.querySelector('[data-legend="yes"]').hidden = !document.querySelector('[data-legend]:not([data-legend="yes"]):not([hidden])');
     scale(canvas, size);
@@ -250,7 +327,7 @@
     LIVW.picture.boxes.forEach(function (b) { byID[b.id] = b; });
     drawGraph({
       nodes: LIVW.picture.boxes,
-      edges: (LIVW.picture.lines || []).map(function (l) { return { from: byID[l.from], to: byID[l.to], how: l.how }; })
+      edges: (LIVW.picture.lines || []).map(function (l) { return { from: byID[l.from], to: byID[l.to], how: l.how, test: l.test }; })
     });
   }
 })();

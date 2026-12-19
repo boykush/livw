@@ -27,7 +27,8 @@ jobs:
       # The tasks live in .mise.toml, so a local run checks the same things.
       - run: mise run check
 
-      - name: Check the examples' annotations
+      - name: Check the annotations, this repository's own and the examples'
         run: |
+          go run . check
           go run . check -C examples/en
           go run . check -C examples/ja
