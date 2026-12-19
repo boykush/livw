@@ -1,0 +1,13 @@
+# ワークフローが付け外しし、条件で調べるラベル。main に push されると
+# apply.yml が `livw apply` で GitHub に作る。消すことはしない。
+
+# リリースまでの段階。マージ、ステージングへの反映、検証の順に進む。
+- name: release/merged
+  color: 6f42c1
+  description: PR がマージされた
+- name: release/staging
+  color: fbca04
+  description: ステージングに反映された
+- name: release/verified
+  color: 0e8a16
+  description: 検証が済み、リリースを待つ
