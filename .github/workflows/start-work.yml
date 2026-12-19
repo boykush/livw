@@ -1,5 +1,5 @@
 # livw: enabled
-name: Claude への依頼
+name: 実装担当
 
 on:
   issues:
