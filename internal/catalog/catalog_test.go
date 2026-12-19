@@ -64,3 +64,22 @@ func TestEveryKindCanBeDrawn(t *testing.T) {
 		}
 	}
 }
+
+func TestParseQuery(t *testing.T) {
+	query := `mutation($p: ID!, $i: ID!) {
+  addProjectV2ItemById(input: {projectId: $p, contentId: $i}) { item { id } }
+  closeIssue(input: {issueId: $i}) { issue { id } }
+  closeIssue(input: {issueId: $i}) { issue { id } }
+  viewer { login }
+}`
+	var got []string
+	for _, op := range catalog.ParseQuery(query) {
+		got = append(got, op.Name+":"+string(op.Effects[0].Kind))
+	}
+	if want := []string{"addProjectV2ItemById:project", "closeIssue:close"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if ops := catalog.ParseQuery(`{ viewer { login } }`); len(ops) != 0 {
+		t.Errorf("a lookup: got %v", ops)
+	}
+}

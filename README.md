@@ -114,7 +114,7 @@ On the lifecycle page, Status shows each declared Project as a state machine, af
 
 ## Limits
 
-- `gh issue` and `gh api` calls are read in bash and sh. GraphQL, JavaScript and other shells need `livw[…]`.
+- `gh issue` and `gh api` calls are read in bash and sh, `gh api graphql` included: each mutation about issues that its query makes is an operation. The node ids a mutation is given say nothing, so to show which label or Project it means, name it with `livw[…]`. JavaScript and other shells need `livw[…]`.
 - Scripts are read where they are written in the workflow file, and in a composite action the workflow uses from its own repository (`uses: ./…`). A script in a file of its own, or an action from elsewhere, is not followed.
 - A value is known when the script or an `env:` writes it out. Nothing is run to find one.
 - A cron livw has no sure words for, such as one that names a month, is shown as written. A zone that changes its clocks has no one local time for a cron, so its times stay in UTC.
