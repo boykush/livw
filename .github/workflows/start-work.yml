@@ -1,5 +1,4 @@
-# owner が起票した機能開発とバグは、owner が PR を出さずに実装される。
-name: Feature か Bug を起票したら、Claude に依頼する
+name: Claude への依頼
 
 on:
   issues:
@@ -8,8 +7,9 @@ on:
 permissions: {}
 
 jobs:
+  # owner が起票した機能開発とバグは、owner が PR を出さずに実装される。
   start:
-    name: Claude に依頼
+    name: owner が Feature か Bug を起票したら、@claude メンションでコメントする
     # The Claude Code token is readable from any workflow here, and Claude can push:
     # an issue anyone else files is text to read first, never a task to run.
     # A Task, or an issue with no type, is a note the owner keeps: only these two ask
