@@ -112,6 +112,7 @@ func TestShell(t *testing.T) {
 		"text, not a call":  {"cat <<EOF\n# livw: not a comment\ngh issue close 1\nEOF\necho 'gh issue close 1'", nil},
 		"graphql":           {"gh api graphql -f query='mutation { closeIssue(input: {issueId: \"x\"}) { issue { id } } }'", []string{"close:"}},
 		"graphql, several":  {"gh api graphql -F id=\"$ID\" -f query='mutation($id: ID!) {\n  addLabelsToLabelable(input: {labelableId: $id, labelIds: [\"L\"]}) { clientMutationId }\n  closeIssue(input: {issueId: $id}) { issue { id } }\n}'", []string{"label:", "close:"}},
+		"project":           {"item=$(gh project item-add 1 --owner o --url \"$URL\" --format json --jq .id)\ngh project item-edit --id \"$item\" --project-id \"$P\" \\\n  --field-id \"$F\" --single-select-option-id \"$O\"\ngh project field-list 1 --owner o", []string{"project:1", "project:"}},
 		"graphql lookup":    {"gh api graphql -f query='{ viewer { login } }'", nil},
 		"unknown option":    {"gh issue edit 1 --frob x", []string{"unread"}},
 	} {
