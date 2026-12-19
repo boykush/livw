@@ -51,6 +51,20 @@ A schedule is shown as a time, such as "Weekdays at 00:00 UTC", with its cron be
 timezone: Asia/Tokyo
 ```
 
+## Labels
+
+The workflows are read; the labels they rely on are declared beside them, in `.github/livw/labels.yaml`:
+
+```yaml
+- name: triage
+  color: fbca04 # six hex digits, quoted if it starts with #; ededed when left out
+  description: Not read yet
+```
+
+`livw apply` creates the labels missing on GitHub and sets the color and description of each declared one. It never deletes: a label on GitHub that is not declared is listed and left as it is, and `--dry-run` prints the changes without making them. It takes the token from `GH_TOKEN` or `GITHUB_TOKEN` (in a workflow, `issues: write` is enough) and the repository from `GITHUB_REPOSITORY` or the git remote. [apply-labels.yml](.github/workflows/apply-labels.yml) runs it whenever the declaration changes on main.
+
+With the file in place, `livw check` reports a label the workflows add, take off, test for or start on that it does not declare. The file is optional: without it, livw leaves labels alone.
+
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.
 
 ## Limits

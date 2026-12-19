@@ -1,0 +1,37 @@
+# ワークフローが頼るラベルを、.github/livw/labels.yaml の宣言どおりに GitHub に作る。
+name: ラベル
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/livw/**"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  # 宣言にないラベルは一覧に出すだけで、消さない。ラベルは起きたことの記録だから。
+  apply:
+    name: ラベルの宣言が変わったら、足りないラベルを作り、色と説明を揃える
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checkout
+      issues: write # create and edit labels
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: go
+          cache: false # a run that writes to the repository builds from nothing a cache could carry in
+
+      # This repository is livw itself, so it applies with the code it is at.
+      - run: go run . apply
+        env:
+          GH_TOKEN: ${{ github.token }}

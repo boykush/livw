@@ -1,0 +1,33 @@
+# The labels the workflows add, take off and test for. `livw apply` creates
+# them, and `livw check` reports a label the workflows use that is not here.
+
+# Kinds of issue, as livw.yaml lists them.
+- name: bug
+  color: d73a4a
+  description: Something does not work as it should
+- name: feature
+  color: a2eeef
+  description: A request for something new
+- name: docs
+  color: 0075ca
+  description: Documentation to write
+
+# Where an issue stands.
+- name: triage
+  color: fbca04
+  description: Not read yet
+- name: needs-info
+  color: d876e3
+  description: Waiting on its reporter
+- name: needs-decision
+  color: f9d0c4
+  description: Waiting for a decision on whether to build it
+- name: accepted
+  color: 0e8a16
+  description: Decided to build
+- name: ready
+  color: c2e0c6
+  description: Ready for someone to take
+- name: in-progress
+  color: 1d76db
+  description: Someone is working on it

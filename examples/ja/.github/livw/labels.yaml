@@ -1,0 +1,33 @@
+# ワークフローが付け外しし、条件で調べるラベル。`livw apply` が作り、
+# ここにないラベルをワークフローが使っていれば `livw check` が知らせる。
+
+# Issue の種類。livw.yaml の kinds と揃える。
+- name: bug
+  color: d73a4a
+  description: 期待どおりに動かない
+- name: feature
+  color: a2eeef
+  description: 新しい機能の要望
+- name: docs
+  color: 0075ca
+  description: 書くべきドキュメント
+
+# Issue がいまどこにいるか。
+- name: triage
+  color: fbca04
+  description: まだ誰も読んでいない
+- name: needs-info
+  color: d876e3
+  description: 報告者の返事待ち
+- name: needs-decision
+  color: f9d0c4
+  description: 作るかどうかの判断待ち
+- name: accepted
+  color: 0e8a16
+  description: 作ると決まった
+- name: ready
+  color: c2e0c6
+  description: 誰でも着手できる
+- name: in-progress
+  color: 1d76db
+  description: 誰かが取り組んでいる
