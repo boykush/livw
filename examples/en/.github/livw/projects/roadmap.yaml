@@ -1,7 +1,7 @@
 # The Project the issues are planned on. Its Status follows the labels and
 # starts no workflow. `livw apply` keeps each option's id, so an issue keeps
 # its Status when an option is renamed in case, recoloured or moved.
-owner: example-org
+owner: example-org # illustrative: not a real Project
 number: 1
 fields:
   Status:

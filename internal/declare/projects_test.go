@@ -161,6 +161,10 @@ func (f *fakeProjects) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	switch {
 	case strings.Contains(req.Query, "repositoryOwner"):
+		if req.Variables["owner"] == "odd" {
+			_, _ = w.Write([]byte(`{"data":null,"errors":[{"message":"Resource not accessible by integration"}]}`))
+			return
+		}
 		if req.Variables["owner"] != "o" || req.Variables["number"] != float64(1) {
 			_, _ = w.Write([]byte(`{"data":{"repositoryOwner":{"projectV2":null}},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a ProjectV2 with the number 2."}]}`))
 			return
@@ -260,12 +264,16 @@ func TestApplyProject(t *testing.T) {
 func TestApplyProjectUnreachable(t *testing.T) {
 	srv := httptest.NewServer(&fakeProjects{})
 	defer srv.Close()
-	d := Project{Owner: "o", Number: 2}
-	for name, gh := range map[string]*github.Client{
-		"not found": {BaseURL: srv.URL, Token: "token", HTTP: srv.Client()},
-		"401":       {BaseURL: srv.URL, Token: "other", HTTP: srv.Client()},
+	for name, c := range map[string]struct {
+		token string
+		d     Project
+	}{
+		"not found":     {"token", Project{Owner: "o", Number: 2}},
+		"untyped error": {"token", Project{Owner: "odd", Number: 1}},
+		"401":           {"other", Project{Owner: "o", Number: 1}},
 	} {
-		if err := ApplyProject(&strings.Builder{}, gh, d, true); !errors.Is(err, github.ErrUnreachable) {
+		gh := &github.Client{BaseURL: srv.URL, Token: c.token, HTTP: srv.Client()}
+		if err := ApplyProject(&strings.Builder{}, gh, c.d, true); !errors.Is(err, github.ErrUnreachable) {
 			t.Errorf("%s: got %v, want ErrUnreachable", name, err)
 		}
 	}

@@ -64,6 +64,12 @@ func (c *Client) Project(owner string, number int) (*Project, error) {
 		} `json:"repositoryOwner"`
 	}
 	err := c.graphQL(projectQuery, map[string]any{"owner": owner, "number": number}, &data)
+	// GitHub answers a token with no access in ways that change; any error in
+	// the answer is taken as that, so that it never fails a run that skips.
+	var answered *graphQLErrors
+	if errors.As(err, &answered) && !errors.Is(err, ErrUnreachable) {
+		return nil, fmt.Errorf("%w: %v", ErrUnreachable, err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -111,6 +117,11 @@ type graphQLError struct {
 	Message string `json:"message"`
 }
 
+// graphQLErrors is an answer with errors in it.
+type graphQLErrors struct{ msg string }
+
+func (e *graphQLErrors) Error() string { return e.msg }
+
 func (c *Client) graphQL(query string, vars map[string]any, out any) error {
 	var res struct {
 		Data   json.RawMessage `json:"data"`
@@ -134,11 +145,11 @@ func (c *Client) graphQL(query string, vars map[string]any, out any) error {
 				unreachable = true
 			}
 		}
-		msg := strings.Join(msgs, "; ")
+		err := &graphQLErrors{strings.Join(msgs, "; ")}
 		if unreachable {
-			return fmt.Errorf("%w: %s", ErrUnreachable, msg)
+			return fmt.Errorf("%w: %w", ErrUnreachable, err)
 		}
-		return errors.New(msg)
+		return err
 	}
 	if out == nil {
 		return nil
