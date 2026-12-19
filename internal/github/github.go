@@ -3,16 +3,18 @@ package github
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"os/exec"
 	"regexp"
 	"strings"
+
+	"github.com/caarlos0/env/v11"
 )
 
 // DefaultBaseURL is GitHub.com's API.
@@ -35,19 +37,28 @@ type Client struct {
 	PerPage int
 }
 
+// Env is what a workflow run says about the repository and the API.
+type Env struct {
+	APIURL      string `env:"GITHUB_API_URL" envDefault:"https://api.github.com"`
+	Repo        string `env:"GITHUB_REPOSITORY"`
+	GHToken     string `env:"GH_TOKEN"`
+	GitHubToken string `env:"GITHUB_TOKEN"`
+}
+
 // FromEnv builds a client the way a workflow run sets one up: the token from
 // GH_TOKEN or GITHUB_TOKEN, the API from GITHUB_API_URL, the repository from
 // GITHUB_REPOSITORY or else the git remote of root.
 func FromEnv(root string) (*Client, error) {
-	c := &Client{BaseURL: os.Getenv("GITHUB_API_URL"), Repo: os.Getenv("GITHUB_REPOSITORY")}
-	if c.BaseURL == "" {
-		c.BaseURL = DefaultBaseURL
+	e, err := env.ParseAs[Env]()
+	if err != nil {
+		return nil, err
 	}
-	for _, k := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
-		if c.Token = os.Getenv(k); c.Token != "" {
-			break
-		}
-	}
+	return FromValues(root, e)
+}
+
+// FromValues builds a client from what the environment says.
+func FromValues(root string, e Env) (*Client, error) {
+	c := &Client{BaseURL: cmp.Or(e.APIURL, DefaultBaseURL), Token: cmp.Or(e.GHToken, e.GitHubToken), Repo: e.Repo}
 	if c.Repo == "" {
 		out, err := exec.Command("git", "-C", root, "remote", "get-url", "origin").Output()
 		if err != nil {

@@ -15,3 +15,16 @@ func TestRepoOf(t *testing.T) {
 		}
 	}
 }
+
+func TestFromValues(t *testing.T) {
+	c, err := FromValues(t.TempDir(), Env{Repo: "o/r", GitHubToken: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.BaseURL != DefaultBaseURL || c.Token != "b" || c.Repo != "o/r" {
+		t.Errorf("got %+v", c)
+	}
+	if c, _ := FromValues("", Env{Repo: "o/r", GHToken: "a", GitHubToken: "b"}); c.Token != "a" {
+		t.Errorf("token %q, want GH_TOKEN's", c.Token)
+	}
+}
