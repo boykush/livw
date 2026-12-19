@@ -2,10 +2,13 @@ package cmd
 
 import (
 	"fmt"
+	"io/fs"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/boykush/livw/internal/catalog"
+	"github.com/boykush/livw/internal/codeowners"
 	"github.com/boykush/livw/internal/declare"
 	"github.com/boykush/livw/internal/graph"
 	"github.com/boykush/livw/internal/workflow"
@@ -29,6 +32,9 @@ Project declared under .github/livw/projects as well, and every use of the
 set-status action that names a Project not declared there or a Status that is
 not one of its options.
 
+Where a CODEOWNERS file exists, note every line GitHub skips and every
+pattern that matches no file.
+
 Whether a purpose is still true is for a reader to say.`,
 	Args: cobra.NoArgs,
 	RunE: func(*cobra.Command, []string) error {
@@ -50,6 +56,13 @@ Whether a purpose is still true is for a reader to say.`,
 			missing, unused := checkLabels(flows, d.Labels)
 			problems = append(problems, missing...)
 			notes = unused
+		}
+		owners, err := codeowners.Load(root)
+		if err != nil {
+			return err
+		}
+		if owners != nil {
+			notes = append(notes, checkOwners(owners, files(root))...)
 		}
 		for _, p := range problems {
 			fmt.Println(p)
@@ -87,6 +100,52 @@ func checkLabels(flows []*workflow.Workflow, declared []declare.Label) (missing 
 		}
 	}
 	return missing, unused
+}
+
+// checkOwners notes the CODEOWNERS lines that give no file an owner: those
+// GitHub skips, and those whose pattern matches none of files.
+func checkOwners(f *codeowners.File, files []string) []string {
+	var out []string
+	for _, s := range f.Skipped {
+		out = append(out, fmt.Sprintf("%s:%d: note: GitHub skips this line: %s", f.Path, s.Line, s.Reason))
+	}
+	for _, r := range f.Rules {
+		matched := false
+		for _, file := range files {
+			if r.Matches(file) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			out = append(out, fmt.Sprintf("%s:%d: note: pattern %q matches no file", f.Path, r.Line, r.Pattern))
+		}
+	}
+	return out
+}
+
+// files lists the repository's files from root: those git tracks or would,
+// or without git every file but its own.
+func files(root string) []string {
+	out, err := exec.Command("git", "-C", root, "ls-files", "--cached", "--others", "--exclude-standard").Output()
+	if err == nil {
+		return strings.Fields(string(out))
+	}
+	var all []string
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() && d.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() {
+			rel, _ := filepath.Rel(root, p)
+			all = append(all, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	return all
 }
 
 // checkStatuses compares what the set-status action is given with the

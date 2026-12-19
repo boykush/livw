@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/boykush/livw/internal/catalog"
+	"github.com/boykush/livw/internal/codeowners"
 	"github.com/boykush/livw/internal/config"
 	"github.com/boykush/livw/internal/declare"
 	"github.com/boykush/livw/internal/graph"
@@ -49,22 +50,27 @@ func (b *Builder) Build() error {
 	if len(fatal) > 0 {
 		return errors.Join(fatal...)
 	}
-	// A declaration livw cannot read is for livw check to report; the site
-	// draws what it can of the rest.
-	d, _, err := declare.Load(b.Root)
+	owners, err := codeowners.Load(b.Root)
 	if err != nil {
 		return err
 	}
-	r := &renderer{cfg: cfg, graph: graph.Build(flows, cfg.Kinds), projects: d.Projects, source: sourceOf(b.Root), out: b.OutDir}
+	// A declaration livw cannot read is livw check's to report; the site only
+	// leaves its owners out.
+	decl, _, err := declare.Load(b.Root)
+	if err != nil {
+		return err
+	}
+	r := &renderer{cfg: cfg, graph: graph.Build(flows, cfg.Kinds), source: sourceOf(b.Root), owners: owners, decl: decl, out: b.OutDir}
 	return r.render()
 }
 
 type renderer struct {
-	cfg      config.Config
-	graph    *graph.Graph
-	projects []declare.Project
-	source   source
-	out      string
+	cfg    config.Config
+	graph  *graph.Graph
+	source source
+	owners *codeowners.File
+	decl   *declare.Declarations
+	out    string
 }
 
 func (r *renderer) render() error {
@@ -195,6 +201,8 @@ type card struct {
 	// Starts is what the rule's workflow starts on, as on: writes it.
 	Starts []string `json:"starts"`
 	Kinds  []string `json:"kinds"`
+	// Owners are those of the rule's workflow file, as CODEOWNERS writes them.
+	Owners []string `json:"owners,omitempty"`
 	Search string   `json:"search"`
 }
 
@@ -205,9 +213,9 @@ type eventWords struct {
 
 type lifecycleView struct {
 	frame
-	Kinds, Starts, Flows []option
-	Machines             []machine
-	Data                 template.JS
+	Kinds, Starts, Flows, Owners []option
+	Machines                     []machine
+	Data                         template.JS
 }
 
 func (r *renderer) lifecycle() (lifecycleView, error) {
@@ -231,6 +239,11 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 		c := r.card(n)
 		if o := (option{Value: c.Flow, Text: c.File}); !slices.Contains(v.Flows, o) {
 			v.Flows = append(v.Flows, o)
+		}
+		for _, who := range c.Owners {
+			if o := (option{Value: who, Text: who}); !slices.Contains(v.Owners, o) {
+				v.Owners = append(v.Owners, o)
+			}
 		}
 		for _, p := range n.In {
 			word(p.Event)
@@ -272,7 +285,9 @@ func (r *renderer) card(n *graph.Node) card {
 		c.After = append(c.After, up.Key)
 	}
 	c.Starts = r.triggers(n.Flow)
+	c.Owners = r.owners.Owners(n.Flow.File)
 	words := append([]string{c.Name, c.Purpose, n.Flow.Name, n.Flow.File, j.If}, c.Starts...)
+	words = append(words, c.Owners...)
 	_, crons := r.schedule(n.Flow)
 	words = append(words, crons...)
 	for _, p := range n.In {
@@ -356,6 +371,8 @@ type act struct {
 type ruleView struct {
 	frame
 	Key, Flow, Name, Purpose, File, Href string
+	Owners                               []owner
+	Relies                               []owned
 	Data                                 template.JS
 }
 
@@ -366,7 +383,8 @@ func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
 		return ruleView{}, err
 	}
 	file := r.source.file(w.File)
-	v := ruleView{frame: around, Key: n.Key, Flow: w.Key, Name: j.Name, Purpose: j.Purpose, File: filepath.Base(w.File), Href: file}
+	v := ruleView{frame: around, Key: n.Key, Flow: w.Key, Name: j.Name, Purpose: j.Purpose, File: filepath.Base(w.File), Href: file,
+		Owners: r.ownersOf(w.File), Relies: r.relies(n)}
 	if file != "" {
 		v.Href = file + "#L" + strconv.Itoa(j.Line)
 	}
@@ -422,7 +440,11 @@ func (r *renderer) acts(file string, n *graph.Node) []act {
 }
 
 // Inputs are the paths an edit reaches the site through: the workflows, with the
-// actions beside them, and the config.
+// actions and declarations beside them, the config, and CODEOWNERS.
 func (b *Builder) Inputs() []string {
-	return []string{filepath.Join(b.Root, filepath.Dir(workflow.Dir)), filepath.Join(b.Root, config.File)}
+	in := []string{filepath.Join(b.Root, filepath.Dir(workflow.Dir)), filepath.Join(b.Root, config.File)}
+	for _, p := range codeowners.Places {
+		in = append(in, filepath.Join(b.Root, filepath.FromSlash(p)))
+	}
+	return in
 }

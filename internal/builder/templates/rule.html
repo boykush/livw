@@ -29,6 +29,10 @@
       <h1>{{.Name}}</h1>
       {{if .Href}}<a class="file" href="{{.Href}}">{{.File}}</a>{{else}}<span class="file">{{.File}}</span>{{end}}
       {{with .Purpose}}<p>{{.}}</p>{{end}}
+      {{if or .Owners .Relies}}<dl class="owners">
+        {{with .Owners}}<div><dt>{{t "rule.owners"}}</dt><dd>{{template "owners" .}}</dd></div>{{end}}
+        {{range .Relies}}<div><dt>{{.Text}} {{if .Href}}<a class="file" href="{{.Href}}">{{.File}}</a>{{else}}<span class="file">{{.File}}</span>{{end}}</dt><dd>{{template "owners" .Owners}}</dd></div>{{end}}
+      </dl>{{end}}
     </div>
     <section class="picture" aria-label="{{t "nav.lifecycle"}}">
       {{template "map" .}}

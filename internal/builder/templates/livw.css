@@ -53,6 +53,11 @@ body select { background: #fff; border-color: #c5c9d3; }
 .title h1 { font-size: 22px; line-height: 1.4; font-weight: 600; }
 .title p { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
 .file { overflow-wrap: anywhere; }
+.owners { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 12px; color: var(--muted); }
+.owners div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.owners dd { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.owner { font-family: var(--mono); color: var(--link); overflow-wrap: anywhere; }
+a.owner:hover { text-decoration: underline; }
 .picture { padding: 8px 32px 20px; }
 
 .cond { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }

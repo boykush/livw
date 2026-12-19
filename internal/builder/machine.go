@@ -43,8 +43,11 @@ var tones = map[string]string{
 
 // machines draws the Status of every declared Project that has one.
 func (r *renderer) machines() []machine {
+	if r.decl == nil {
+		return nil
+	}
 	var out []machine
-	for _, p := range r.projects {
+	for _, p := range r.decl.Projects {
 		f, ok := p.Status()
 		if !ok {
 			continue

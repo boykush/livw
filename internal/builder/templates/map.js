@@ -4,7 +4,7 @@
   var form = document.getElementById('filters');
   var around = '';
   var fold = function (s) { return s.normalize('NFKC').toLowerCase(); };
-  rules.forEach(function (r) { r.folded = fold(r.search); r.in = r.in || []; r.from = r.from || []; r.out = r.out || []; r.does = r.does || []; r.kinds = r.kinds || []; r.after = r.after || []; });
+  rules.forEach(function (r) { r.folded = fold(r.search); r.in = r.in || []; r.from = r.from || []; r.out = r.out || []; r.does = r.does || []; r.kinds = r.kinds || []; r.after = r.after || []; r.owners = r.owners || []; });
 
   function idOf(p) { return p.arg ? p.event + ':' + p.arg : p.event; }
   function field(name) { return form.elements[name] ? form.elements[name].value : ''; }
@@ -87,12 +87,12 @@
   }
 
   function apply() {
-    var kind = field('kind'), on = field('on'), flow = field('flow');
+    var kind = field('kind'), on = field('on'), flow = field('flow'), owner = field('owner');
     var terms = fold(field('q')).split(/\s+/).filter(Boolean);
     // A workflow keeps its rules and the states on either side of them, so its
     // branches show side by side.
     var shown = rules.filter(function (r) {
-      return (!flow || r.flow === flow) && (has(r, kind) || (!kind && !r.kinds.length)) &&
+      return (!flow || r.flow === flow) && (!owner || r.owners.indexOf(owner) !== -1) && (has(r, kind) || (!kind && !r.kinds.length)) &&
         (!on || r.in.some(function (p) { return p.event === on && has(p, kind); })) &&
         terms.every(function (t) { return r.folded.indexOf(t) !== -1; });
     });
@@ -113,43 +113,23 @@
     document.getElementById('map-section').hidden = !shown.length;
     document.getElementById('around').hidden = !around;
     document.querySelector('#around b').textContent = name;
-    document.getElementById('clear').hidden = !(kind || on || terms.length || around || flow);
+    document.getElementById('clear').hidden = !(kind || on || terms.length || around || flow || owner);
     drawGraph(g);
   }
-
-  // The Status of each Project is another view of the same rules, which the
-  // filters do not narrow.
-  var view = 'rules', buttons = Array.prototype.slice.call(document.querySelectorAll('.views button'));
-  function show(v) {
-    view = buttons.length && v === 'states' ? 'states' : 'rules';
-    document.querySelector('main.lifecycle').classList.toggle('states', view === 'states');
-    var states = document.getElementById('states-section');
-    if (states) states.hidden = view !== 'states';
-    buttons.forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-view') === view); });
-  }
-  buttons.forEach(function (b) {
-    b.addEventListener('click', function () {
-      show(b.getAttribute('data-view'));
-      // A map drawn while hidden has no size, so it is drawn again.
-      if (view === 'rules') apply();
-      save();
-    });
-  });
 
   // The filters live in the address, so a narrowed view can be sent to someone.
   function save() {
     var q = new URLSearchParams();
     if (view === 'states') q.set('view', view);
-    ['q', 'kind', 'on', 'flow'].forEach(function (k) { if (field(k)) q.set(k, field(k)); });
+    ['q', 'kind', 'on', 'flow', 'owner'].forEach(function (k) { if (field(k)) q.set(k, field(k)); });
     if (around) q.set('around', around);
     var s = q.toString();
     try { history.replaceState(null, '', location.pathname + (s ? '?' + s : '')); } catch (e) { /* a preview frame may refuse */ }
   }
 
   var query = new URLSearchParams(location.search);
-  ['q', 'kind', 'on', 'flow'].forEach(function (k) { if (query.get(k) && form.elements[k]) form.elements[k].value = query.get(k); });
+  ['q', 'kind', 'on', 'flow', 'owner'].forEach(function (k) { if (query.get(k) && form.elements[k]) form.elements[k].value = query.get(k); });
   around = query.get('around') || '';
-  show(query.get('view'));
   form.addEventListener('input', function () { apply(); save(); });
   form.addEventListener('submit', function (e) { e.preventDefault(); });
   document.getElementById('clear').addEventListener('click', function () { form.reset(); around = ''; apply(); save(); });
