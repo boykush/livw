@@ -31,3 +31,9 @@ jobs:
 
           # livw: ブランチの命名をそろえる。
           gh issue develop "$NUMBER"
+      # livw: ボードで作業中のものが分かるようにする。
+      - uses: boykush/livw/actions/set-status@main
+        with:
+          project: roadmap
+          status: 作業中
+          token: ${{ steps.app-token.outputs.token }}

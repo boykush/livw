@@ -5,6 +5,8 @@
 .tone-amber { --ink: #7a4a06; --line: #dfb469; --fill: #fdf4e1; }
 .tone-gray { --ink: #3d4654; --line: #bcc3cd; --fill: #f2f4f6; }
 .tone-red { --ink: #991b1b; --line: #e5a3a3; --fill: #fdf1f1; }
+.tone-orange { --ink: #8a3a0a; --line: #eaa877; --fill: #fdf0e6; }
+.tone-pink { --ink: #9b1c5a; --line: #e9a1c4; --fill: #fdeff6; }
 
 [hidden] { display: none !important; }
 body { display: flex; flex-direction: column; min-height: 100vh; font: 14px/1.5 'IBM Plex Sans JP', sans-serif; color: var(--text); background: #fff; word-break: auto-phrase; text-wrap: pretty; }
@@ -126,6 +128,37 @@ a.node:hover { border-color: var(--link); color: var(--link); }
 .legend li { display: flex; align-items: center; gap: 8px; }
 .under .go { display: flex; margin-left: auto; gap: 4px 20px; padding: 8px 0; }
 
+/* The switch between the rules and the Status of each Project. */
+.views { display: inline-flex; border: 1px solid #c5c9d3; border-radius: 6px; overflow: hidden; }
+.views button { min-height: 34px; padding: 0 14px; font-size: 13px; color: var(--muted); background: #fff; }
+.views button + button { border-left: 1px solid #c5c9d3; }
+.views button:hover { color: var(--text); }
+.views button[aria-pressed="true"] { color: var(--text); font-weight: 600; background: #eceefc; }
+.lifecycle.states #filters > :not(.views), .lifecycle.states #map-section, .lifecycle.states #none { display: none !important; }
+
+/* A state machine is a grid: the frame of the Project around its states, and
+   each transition an arrow from beyond the frame into the state it sets. */
+.machine { overflow-x: auto; }
+.machine + .machine { margin-top: 28px; }
+.sm { position: relative; margin-bottom: 12px; display: grid; grid-template-columns: 20px minmax(120px, 200px) 56px 44px minmax(200px, 1fr); grid-auto-rows: minmax(56px, auto); max-width: 960px; }
+.sm-frame { grid-column: 1 / 4; grid-row: 1 / span var(--rows); margin-bottom: -12px; border: 1.5px solid #8b93a1; border-radius: 16px; }
+.sm-name { grid-column: 2 / 4; grid-row: 1; align-self: center; font-size: 13px; font-weight: 600; }
+.sm-name a { color: var(--link); }
+.sm-name span { margin-left: 4px; font-weight: 400; color: var(--muted); }
+.sm-state { position: relative; grid-column: 2; grid-row: var(--r) / span var(--s); display: flex; flex-direction: column; justify-content: center; margin: 6px 0; padding: 8px 14px; text-align: center; font-size: 13px; line-height: 18px; border-radius: 12px; color: var(--ink); background: var(--fill); border: 1.5px solid var(--line); overflow-wrap: anywhere; }
+.sm-state b { font-weight: 600; }
+.sm-state small { font-size: 11px; line-height: 16px; }
+.sm-state.undeclared { border-style: dashed; }
+.sm-state .person { position: absolute; left: -10px; top: calc(50% - 9px); }
+.sm-arrow { position: relative; grid-column: 3 / 5; grid-row: var(--r); align-self: center; height: 0; border-top: 1.8px solid #7d8796; }
+.sm-arrow::before { content: ""; position: absolute; left: 0; top: -5.5px; border: 4.5px solid transparent; border-right: 8px solid #7d8796; border-left: 0; }
+.sm-label { grid-column: 5; grid-row: var(--r); align-self: center; min-width: 0; padding: 6px 0 6px 10px; font-size: 13px; line-height: 18px; }
+.sm-label > a { font-weight: 500; color: var(--link); }
+.sm-label > a:hover { text-decoration: underline; }
+.sm-event { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.sm-guard { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.sm-guard .clauses, .sm-guard .cond { display: inline-flex; }
+
 @media (min-width: 800px) {
   .list { position: sticky; top: 0; height: 100vh; overflow-y: auto; align-self: flex-start; }
 }
@@ -142,4 +175,5 @@ a.node:hover { border-color: var(--link); color: var(--link); }
   #filters input { width: 100%; }
   .facets summary { padding: 10px 0; margin-top: 0; }
   #chosen button { min-height: 36px; }
+  .sm { grid-template-columns: 14px minmax(96px, 120px) 24px 24px minmax(180px, 1fr); }
 }

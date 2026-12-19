@@ -39,3 +39,31 @@
     <a class="link" href="{{.Root}}map.html?around=r+{{.Key}}">{{t "rule.map"}}</a>{{end}}
   </div>
 </div>{{end}}
+
+{{/* A Project's Status as a UML state machine: the Project is a composite
+state, each option a state in it, and each rule setting one a transition
+labelled "trigger [guard]" that enters it from the composite's edge. */}}
+{{define "machines"}}{{range .}}<figure class="machine">
+  <div class="sm" style="--rows: {{.Rows}}">
+    <div class="sm-frame" aria-hidden="true"></div>
+    <figcaption class="sm-name">{{if .Href}}<a href="{{.Href}}">{{.Project}}</a>{{else}}{{.Project}}{{end}} <span>{{.Field}}</span></figcaption>
+    {{- range .States}}
+    <div class="sm-state tone-{{.Tone}}{{if .Undeclared}} undeclared{{end}}" style="--r: {{.Row}}; --s: {{.Span}}"{{if .Undeclared}} title="{{t "state.undeclared"}}"{{end}}>
+      <b>{{.Name}}</b>{{with .Description}}<small>{{.}}</small>{{end}}
+      {{- if not .In}}<span class="person" title="{{t "state.unset"}}"></span>{{end}}
+    </div>
+    {{- range .In}}
+    <div class="sm-arrow" style="--r: {{.Row}}" aria-hidden="true"></div>
+    <div class="sm-label" style="--r: {{.Row}}">
+      <a href="{{.Href}}"{{with .Purpose}} title="{{.}}"{{end}}>{{.Rule}}</a>
+      <div class="sm-event"><span class="sm-trigger">{{.Trigger}}</span>{{with .Guard}}<span class="sm-guard" title="{{t "state.guard"}}"><span class="join">[</span>{{template "cond" .}}<span class="join">]</span></span>{{end}}</div>
+    </div>
+    {{- end}}
+    {{- end}}
+  </div>
+</figure>{{end}}
+<ul class="legend">
+  <li><svg width="28" height="10"><path class="edge" d="M28 5H6"/><path d="M0 5L7 1.5V8.5z" fill="#7b8494"/></svg>{{t "state.any"}}</li>
+  <li><span class="guard">[ ]</span>{{t "state.guard"}}</li>
+  <li><span class="person"></span>{{t "state.unset"}}</li>
+</ul>{{end}}

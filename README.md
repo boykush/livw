@@ -104,7 +104,13 @@ A workflow's `GITHUB_TOKEN` reaches no Project, so a workflow applies labels and
 GH_TOKEN=$(gh auth token) livw apply --only projects --dry-run
 ```
 
-`livw check` reports a malformed Project file. It does not yet compare the Status values a workflow sets with the declared ones: `gh project item-edit` and `updateProjectV2ItemFieldValue` name an option by its id, which only GitHub knows.
+`livw check` reports a malformed Project file.
+
+### Status as a state machine
+
+On the lifecycle page, Status shows each declared Project as a state machine: its Status options are the states, in the declared order, and each rule that sets one is a transition into it, labelled with its trigger and, in brackets, its condition, as UML labels one. A rule sets a Status whatever the Status was, so its arrow comes from outside the Project's frame instead of from another state; a state no rule sets is set by a person or an outside app.
+
+livw knows a rule sets a Status when one of its steps uses [set-status](actions/set-status/action.yml), the action this repository's own workflows set Status with. It is not offered for other repositories yet. `livw check` reports a Project it names that is not declared, and a Status that is not one of the Project's options.
 
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.
 

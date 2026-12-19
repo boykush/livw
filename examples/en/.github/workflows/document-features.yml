@@ -26,3 +26,14 @@ jobs:
               title: `Docs: ${context.payload.issue.title}`,
               labels: ['docs'],
             });
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      # livw: Shows on the board that the feature is done.
+      - uses: boykush/livw/actions/set-status@main
+        with:
+          project: roadmap
+          status: Done
+          token: ${{ steps.app-token.outputs.token }}

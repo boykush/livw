@@ -214,6 +214,7 @@ type eventWords struct {
 type lifecycleView struct {
 	frame
 	Kinds, Starts, Flows, Owners []option
+	Machines                     []machine
 	Data                         template.JS
 }
 
@@ -259,6 +260,7 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 		}
 		cards = append(cards, c)
 	}
+	v.Machines = r.machines()
 	v.Data, err = script(map[string]any{"rules": cards, "events": events, "words": r.words()})
 	return v, err
 }

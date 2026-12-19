@@ -73,6 +73,7 @@ func Load(root string) (*Declarations, []workflow.Problem, error) {
 			return nil, nil, err
 		}
 		p, found := ParseProject(file, data)
+		p.Name = e.Name()
 		problems = append(problems, found...)
 		d.Projects = append(d.Projects, p)
 	}
