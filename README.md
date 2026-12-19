@@ -62,7 +62,7 @@ timezone: Asia/Tokyo
 
 The workflows are read; the resources they rely on on GitHub are declared beside them, one file for each kind under `.github/livw/`. Each file is optional: without it, livw leaves that kind alone.
 
-`livw apply` creates the declared resources missing on GitHub and brings the others up to date. It deletes only what a declaration says to remove: what is on GitHub and not declared is listed and left as it is, and `--dry-run` prints the changes without making them. It takes the token from `GH_TOKEN` or `GITHUB_TOKEN` and the repository from `GITHUB_REPOSITORY` or the git remote. [apply.yml](.github/workflows/apply.yml) runs it whenever a declaration changes on main.
+`livw apply` creates the declared resources missing on GitHub and brings the others up to date. It deletes only what a declaration says to remove: what is on GitHub and not declared is listed and left as it is, and `--dry-run` prints the changes without making them. It takes the token from `GH_TOKEN` or `GITHUB_TOKEN` and the repository from `GITHUB_REPOSITORY` or the git remote. `--only labels` or `--only projects` applies one kind, for when each needs its own token. [apply.yml](.github/workflows/apply.yml) runs it whenever a declaration changes on main.
 
 ### Labels
 
@@ -96,10 +96,10 @@ fields:
 
 `livw apply` writes the options in the declared order. An option keeps its id, found by its name regardless of case, so the items set to it keep their value; a color or description left out keeps the one on GitHub, and a new option is gray. An option on GitHub that is not declared is kept after the declared ones, unless `remove` names it: removing an option takes its value off every item.
 
-GitHub has no way to give a workflow's `GITHUB_TOKEN` a user's Projects, so `livw apply` skips a Project the token cannot reach, says so, and still applies the labels. Apply a user's Project from your own machine, with a token that has the `project` scope:
+A workflow's `GITHUB_TOKEN` reaches no Project, so a workflow applies labels and Projects in two runs, each with its own token: `--only labels` with `GITHUB_TOKEN`, and `--only projects` with a token that reaches the Project, such as a GitHub App's installation token with Organization Projects write. A user's Project cannot be given to an App, so this needs an organization's. Without `--only`, a Project the token cannot reach is skipped with a message; with `--only projects`, it fails. This repository's [apply.yml](.github/workflows/apply.yml) does both, the second with the token of an App installed on the organization that owns its Project. From your own machine, a token with the `project` scope reads it:
 
 ```bash
-GH_TOKEN=$(gh auth token) livw apply --dry-run
+GH_TOKEN=$(gh auth token) livw apply --only projects --dry-run
 ```
 
 `livw check` reports a malformed Project file. It does not yet compare the Status values a workflow sets with the declared ones: `gh project item-edit` and `updateProjectV2ItemFieldValue` name an option by its id, which only GitHub knows.

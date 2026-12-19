@@ -1,9 +1,9 @@
 # The Project the issues of this repository move through. Its Status is
 # derived: workflows set it, none starts on it. `livw apply` keeps each
-# option's id, so issues keep their Status; it needs a token that reaches
-# the Project, which GITHUB_TOKEN does not.
-owner: boykush
-number: 6
+# option's id, so issues keep their Status. apply.yml applies it with the
+# boykush-projects App's token, as GITHUB_TOKEN reaches no Project.
+owner: boykush-org
+number: 1
 fields:
   Status:
     options:
