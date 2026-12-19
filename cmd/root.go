@@ -18,7 +18,7 @@ in it. A comment right above a call says what it is for:
   # livw: Every new issue waits here until someone has read it.
   gh issue edit "$NUMBER" --add-label triage
 
-Where livw cannot read the call, such as JavaScript or an action with
+Where livw cannot read the call, such as JavaScript, GraphQL or an action with
 no script, the comment names the operation as well:
 
   // livw[gh issue edit --add-label triage]: Every new issue waits here.
