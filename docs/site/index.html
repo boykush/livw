@@ -15,11 +15,12 @@
 </div></header>
 <main class="wrap">
   <h1>Your workflows already are the team's rules. Read them as rules.</h1>
-  <p class="lead">A living Definition of Workflow, read from your GitHub Actions. livw builds a site from .github/workflows. Each job is one rule: what starts it, what it tests, what it does to the issue, and what for.</p>
+  <p class="lead">A living Definition of Workflow, read from your GitHub Actions. livw builds a site from the workflows in .github/workflows that carry a line <code># livw</code> above their name. Each job is one rule: what starts it, what it tests, what it does to the issue, and what for.</p>
   <a class="btn" href="demo/index.html">Open the demo</a>
 
   <div class="specimen">
-<pre><b># Nothing starts unread.</b>
+<pre><b># livw</b>
+<b># Nothing starts unread.</b>
 name: Issue triage
 on:
   issues:

@@ -208,7 +208,8 @@ runs:
         label: again
 `)
 	write(".github/actions/node/action.yml", "runs:\n  using: node20\n  main: index.js\n")
-	write(".github/workflows/w.yml", `on:
+	write(".github/workflows/w.yml", `# livw
+on:
   issues:
     types: [opened]
 jobs:
@@ -241,7 +242,7 @@ jobs:
 	// The action using itself is not opened a second time.
 	want := []string{
 		file + ":15 gh issue edit $NUMBER --add-label triage [other] if (github.event.issue.state == 'open') && (inputs.quiet != 'true')",
-		":13 gh issue close [unknown] if ",
+		":14 gh issue close [unknown] if ",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("read\n%s", strings.Join(got, "\n"))
@@ -257,5 +258,60 @@ func TestJobPurpose(t *testing.T) {
 	}
 	if w.Jobs[0].Purpose != "Seen by someone. Background goes here." || w.Jobs[1].Purpose != "" {
 		t.Errorf("purposes %q, %q", w.Jobs[0].Purpose, w.Jobs[1].Purpose)
+	}
+}
+
+func TestMarker(t *testing.T) {
+	for _, c := range []struct {
+		name, src string
+		want      bool
+	}{
+		{"above name", "# livw\nname: x\non: issues\n", true},
+		{"among other comments", "# Why.\n#\n# livw  \nname: x\non: issues\n", true},
+		{"above the first key, with no name", "# livw\non: issues\njobs: {}\n", true},
+		{"after a key above name", "on: issues\n# livw\nname: x\n", true},
+		{"absent", "name: x\non: issues\n", false},
+		{"below name", "name: x\n# livw\non: issues\n", false},
+		{"below the first key, with no name", "on: issues\n# livw\njobs: {}\n", false},
+		{"indented", "  # livw\nname: x\n", false},
+		{"in a script", "on: issues\njobs:\n  a:\n    steps:\n      - run: |\n          # livw\n", false},
+		{"followed by text", "# livw: rules\nname: x\n", false},
+		{"followed by a word", "# livw rules\nname: x\n", false},
+		{"without a space", "#livw\nname: x\n", false},
+	} {
+		if got := Marked([]byte(c.src)); got != c.want {
+			t.Errorf("%s: got %v", c.name, got)
+		}
+	}
+}
+
+// A workflow with no marker is not livw's: none of its rules are read, nor what
+// it leaves unsaid. Only YAML that cannot be read at all is told, and it stops
+// no build.
+func TestLoadReadsOnlyMarkedWorkflows(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"rule.yml":   "# livw\n# Why it exists.\nname: Rule\non: issues\njobs:\n  a:\n    steps: []\n",
+		"ci.yml":     "name: CI\non: issues\njobs:\n  a:\n    steps:\n      - run: gh issue close 1\n",
+		"broken.yml": "name: x\non: [push\n",
+	}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flows, problems, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(flows) != 1 || flows[0].Key != "rule" || flows[0].Purpose != "Why it exists." {
+		t.Errorf("read %v", flows)
+	}
+	if len(problems) != 1 || problems[0].File != ".github/workflows/broken.yml" || problems[0].Fatal {
+		t.Errorf("problems %v", problems)
 	}
 }

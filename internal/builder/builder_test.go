@@ -161,7 +161,7 @@ func TestBuild(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const src = "name: </script><b>x\non: issues\njobs:\n  a:\n    name: </script><b>y\n    steps:\n      - run: |\n          # livw: Seen first.\n          gh issue pin 1\n"
+	const src = "# livw\nname: </script><b>x\non: issues\njobs:\n  a:\n    name: </script><b>y\n    steps:\n      - run: |\n          # livw: Seen first.\n          gh issue pin 1\n"
 	write(src)
 	b := &Builder{Root: root, OutDir: out}
 	if err := b.Build(); err != nil {
@@ -181,8 +181,34 @@ func TestBuild(t *testing.T) {
 		t.Error("rule/a.a.html does not say what the call is for")
 	}
 	write(strings.Replace(src, "livw: Seen", "livw[pin it]: Seen", 1))
-	if err := b.Build(); err == nil || !strings.Contains(err.Error(), "a.yml:8") {
+	if err := b.Build(); err == nil || !strings.Contains(err.Error(), "a.yml:9") {
 		t.Errorf("an unreadable annotation built: %v", err)
+	}
+}
+
+// A repository whose workflows are none of them livw's gets a site that says
+// so, not an error.
+func TestBuildWithNoMarkedWorkflow(t *testing.T) {
+	root, out := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, workflow.Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ci.yml"), []byte("name: CI\non: push\njobs:\n  a:\n    steps: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&Builder{Root: root, OutDir: out}).Build(); err != nil {
+		t.Fatal(err)
+	}
+	want := i18n.T(i18n.English, "list.empty")
+	for _, page := range []string{"index.html", "map.html"} {
+		html, err := os.ReadFile(filepath.Join(out, page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(html), want) {
+			t.Errorf("%s does not say there is nothing to draw", page)
+		}
 	}
 }
 
@@ -234,7 +260,7 @@ func TestScheduleInWords(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	const src = "name: Nightly\non:\n  schedule:\n    - cron: '23 0 * * *'\n    - cron: '0 0 1 1 *'\njobs:\n  a:\n    steps:\n      - run: |\n          # livw: Seen first.\n          gh issue pin 1\n"
+	const src = "# livw\nname: Nightly\non:\n  schedule:\n    - cron: '23 0 * * *'\n    - cron: '0 0 1 1 *'\njobs:\n  a:\n    steps:\n      - run: |\n          # livw: Seen first.\n          gh issue pin 1\n"
 	if err := os.WriteFile(filepath.Join(dir, "a.yml"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
