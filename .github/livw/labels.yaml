@@ -12,7 +12,7 @@
   color: 0e8a16
   description: 検証が済み、リリースを待つ
 
-# 担当の代わり。Claude は Issue の担当者になれないので、ラベルで頼む。
-- name: assign/claude
+# 担当の代わり。Claude は Issue の担当者になれないので、役割/担当者のラベルで頼む。
+- name: implementer/claude
   color: d97757
-  description: Claude に実装を頼んだ
+  description: 実装担当は Claude

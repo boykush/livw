@@ -10,12 +10,12 @@ permissions: {}
 jobs:
   # 起票しただけでは動かない。中身が整ってから owner がラベルで頼む。
   implement:
-    name: owner が assign/claude を付けたら、Claude が実装する
+    name: owner が implementer/claude を付けたら、Claude が実装する
     # The Claude Code token is readable from any workflow here, and Claude can push:
     # only the owner's label hands an issue over, never anyone else's.
     if: >-
       github.event.sender.login == github.repository_owner &&
-      github.event.label.name == 'assign/claude'
+      github.event.label.name == 'implementer/claude'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -44,7 +44,7 @@ jobs:
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ steps.claude-token.outputs.token }}
-          label_trigger: assign/claude
+          label_trigger: implementer/claude
           # Opus by its alias, so a change in Claude Code's default does not swap the
           # model. The appended lines say how a change is finished here.
           claude_args: >-
