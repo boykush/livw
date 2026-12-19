@@ -2,25 +2,20 @@
 name: 実装担当
 
 on:
-  # Only the owner's comments on issues start a run, never a pull request's, and
-  # claude-code-action refuses bots: no one else's text or code is run here.
-  issue_comment: # zizmor: ignore[dangerous-triggers]
-    types: [created]
+  issues:
+    types: [labeled]
 
 permissions: {}
 
 jobs:
-  # 起票時に渡さなかった Issue も、owner がキーワードで呼べば Claude が実装する。
+  # 起票しただけでは動かない。中身が整ってから owner がラベルで頼む。
   implement:
-    name: owner が Issue に /implement とコメントしたら、Claude が実装する
+    name: owner が assign/claude を付けたら、Claude が実装する
     # The Claude Code token is readable from any workflow here, and Claude can push:
-    # a comment anyone else writes is text to read first, never a task to run.
-    # A pull request's comments arrive as issue_comment too, and are left for a rule
-    # of their own.
+    # only the owner's label hands an issue over, never anyone else's.
     if: >-
-      github.event.comment.user.login == github.repository_owner &&
-      !github.event.issue.pull_request &&
-      startsWith(github.event.comment.body, '/implement')
+      github.event.sender.login == github.repository_owner &&
+      github.event.label.name == 'assign/claude'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -41,18 +36,18 @@ jobs:
         id: claude-token
         uses: boykush/workflows/.github/actions/claude-code-token@0e5aa6398d01faefeca7a74736c4facc68bf90c2 # v1.3.0
 
-      # No prompt: the action reads the comment that starts with /implement as the
-      # request, and cuts the only branch Claude can push to. No github_token either,
-      # so the pull request is claude[bot]'s for the owner to approve.
+      # No prompt: the label hands over the issue itself as the request, and the
+      # action cuts the only branch Claude can push to. No github_token either, so
+      # the pull request is claude[bot]'s for the owner to approve.
       # livw[gh issue comment]: 実装の進み具合を返す。
       - name: Implement
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ steps.claude-token.outputs.token }}
-          trigger_phrase: /implement
-          # Opus by its alias, as in start-work.yml. The words after /implement add to
-          # the issue; the appended lines say how a change is finished here.
+          label_trigger: assign/claude
+          # Opus by its alias, so a change in Claude Code's default does not swap the
+          # model. The appended lines say how a change is finished here.
           claude_args: >-
             --model opus
             --allowedTools "Bash(gh pr create:*),Bash(gh issue view:*),Bash(mise run:*),Bash(go:*),Bash(gofmt:*)"
-            --append-system-prompt "Implement the issue, taking the words after /implement as added instructions. If the issue does not say enough to build from, ask what is missing in your comment and stop. Otherwise run `mise run check`, and `go run . check` in the root and with `-C examples/en` and `-C examples/ja`, fix what they report, then commit, push, and open the pull request with `gh pr create` against the default branch, its body ending with `Closes #<the issue's number>`."
+            --append-system-prompt "Implement the issue. If the issue does not say enough to build from, ask what is missing in your comment and stop. Otherwise run `mise run check`, and `go run . check` in the root and with `-C examples/en` and `-C examples/ja`, fix what they report, then commit, push, and open the pull request with `gh pr create` against the default branch, its body ending with `Closes #<the issue's number>`."
