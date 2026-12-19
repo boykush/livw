@@ -1,5 +1,4 @@
-# Nobody has to notice a reply.
-name: Resume on reply
+name: Replies
 on:
   issue_comment:
     types: [created]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # Nobody has to notice a reply.
   resume:
-    name: Reporter replied
+    name: When the author replies to an issue that needs info, resume it
     if: >-
       !github.event.issue.pull_request &&
       contains(github.event.issue.labels.*.name, 'needs-info') &&

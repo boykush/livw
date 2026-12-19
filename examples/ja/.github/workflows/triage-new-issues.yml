@@ -1,5 +1,4 @@
-# 未読の Issue に着手しない。
-name: 新規 Issue のトリアージ
+name: トリアージ
 on:
   issues:
     types: [opened, reopened]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # 未読の Issue に着手しない。
   triage:
-    name: トリアージ待ち
+    name: Issue が作成・再オープンされたら、トリアージ待ちにする
     runs-on: ubuntu-latest
     steps:
       - id: app-token

@@ -4,7 +4,7 @@ A living Definition of Workflow, read from your GitHub Actions.
 
 [Site](https://boykush.github.io/livw/) | [日本語](https://boykush.github.io/livw/ja/) | [Demo](https://boykush.github.io/livw/demo/)
 
-livw turns `.github/workflows` into a static site. Each workflow is one rule. The site shows what starts it, what it does to an issue and why, and how the rules lead from one to the next.
+livw turns `.github/workflows` into a static site. Each job is one rule: what starts it, what it tests and what it does to an issue, and what for. The site shows the rules and how they lead from one to the next.
 
 This is a prototype. It follows `issues` and `issue_comment`.
 

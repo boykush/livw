@@ -1,5 +1,4 @@
-# Taking an issue is what starts it.
-name: Work start
+name: Work
 on:
   issues:
     types: [assigned]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # Taking an issue is what starts it.
   start:
-    name: Start
+    name: When an issue is assigned, start work on it
     runs-on: ubuntu-latest
     permissions:
       contents: write

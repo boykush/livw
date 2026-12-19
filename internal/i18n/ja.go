@@ -2,7 +2,7 @@ package i18n
 
 var ja = map[string]string{
 	"lang.code":      "ja",
-	"nav.workflows":  "ワークフロー",
+	"nav.workflows":  "ルール",
 	"nav.lifecycle":  "ライフサイクル",
 	"filter.search":  "検索",
 	"filter.kind":    "種別",
@@ -18,6 +18,7 @@ var ja = map[string]string{
 	"prop.actor":     "実行者",
 	"filter.all":     "すべて",
 	"filter.around":  "起点",
+	"filter.flow":    "ワークフロー",
 	"filter.clear":   "クリア",
 	"filter.none":    "該当なし",
 	"map.moves":      "遷移",
@@ -28,8 +29,11 @@ var ja = map[string]string{
 	"map.fit":        "全体表示",
 	"map.full":       "原寸表示",
 	"map.guard":      "判定するもの",
+	"part.if":        "条件",
+	"part.then":      "アクション",
 	"list.sep":       "・",
 	"rule.map":       "ライフサイクルで開く",
+	"rule.flow":      "ワークフローで開く",
 	"rule.unsaid":    "目的の記載なし",
 
 	"prop.event":           "イベント",

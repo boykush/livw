@@ -1,5 +1,4 @@
-# 採用後はバグと同列に扱う。
-name: 採用機能の着手待ち
+name: 機能要望
 on:
   issues:
     types: [labeled]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # 採用後はバグと同列に扱う。
   accept:
-    name: 採用済み
+    name: 機能要望に accepted が付いたら、着手待ちにする
     if: github.event.label.name == 'accepted' && contains(github.event.issue.labels.*.name, 'feature')
     runs-on: ubuntu-latest
     steps:

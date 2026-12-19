@@ -96,7 +96,7 @@ func (r *renderer) render() error {
 	if err := write("map.html", "map.html", lifecycle); err != nil {
 		return err
 	}
-	// The front page opens on the first workflow, so the right pane is never bare.
+	// The front page opens on the first rule, so the right pane is never bare.
 	home := ruleView{frame: lifecycle.frame}
 	if order := r.graph.InOrder(); len(order) > 0 {
 		if home, err = r.rule(order[0], ""); err != nil {
@@ -113,7 +113,7 @@ func (r *renderer) render() error {
 		if err != nil {
 			return err
 		}
-		if err := write(filepath.Join("rule", n.Flow.Key+".html"), "rule.html", rule); err != nil {
+		if err := write(filepath.Join("rule", n.Key+".html"), "rule.html", rule); err != nil {
 			return err
 		}
 	}
@@ -129,8 +129,8 @@ type frame struct {
 	Home, Map   bool
 }
 
-// item is a workflow in the list beside the page. Facets is JSON: the values it
-// has in each facet.
+// item is a rule in the list beside the page. Facets is JSON: the values it has
+// in each facet.
 type item struct {
 	Key, Name, Starts, Search, Facets string
 	Current                           bool
@@ -149,7 +149,7 @@ func (r *renderer) frame(root string, current *graph.Node) (frame, error) {
 		if err != nil {
 			return f, err
 		}
-		f.Items = append(f.Items, item{c.Key, c.Name, strings.Join(c.starts, " / "), c.Search, string(data), n == current})
+		f.Items = append(f.Items, item{c.Key, c.Name, strings.Join(c.Starts, " / "), c.Search, string(data), n == current})
 	}
 	return f, nil
 }
@@ -168,27 +168,26 @@ type doing struct {
 	Arg  string       `json:"arg,omitempty"`
 }
 
-// card is a workflow as a box on the map, which the script draws.
+// card is a rule as a box on the map, which the script draws.
 type card struct {
-	Key     string       `json:"key"`
-	Name    string       `json:"name"`
+	Key  string `json:"key"`
+	Name string `json:"name"`
+	// Flow is the rule's workflow, so the lifecycle can be narrowed to it,
+	// and File what the workflow is called there.
+	Flow    string       `json:"flow"`
+	File    string       `json:"file"`
 	Purpose string       `json:"purpose,omitempty"`
 	In      []graph.Port `json:"in"`
 	From    []graph.Port `json:"from"`
 	Out     []graph.Emit `json:"out"`
 	Does    []doing      `json:"does"`
-	// Jobs are the ones that do something to an issue, each with what it tests:
-	// an `if:` is a job's, so the box says whose it is.
-	Jobs   []cardJob `json:"jobs"`
-	Kinds  []string  `json:"kinds"`
-	Search string    `json:"search"`
-	starts []string
-}
-
-type cardJob struct {
-	Name  string  `json:"name"`
-	Guard string  `json:"guard,omitempty"`
-	Does  []doing `json:"does"`
+	// Guard names what the rule tests, and After the rules it waits for.
+	Guard string   `json:"guard,omitempty"`
+	After []string `json:"after,omitempty"`
+	// Starts is what the rule's workflow starts on, as on: writes it.
+	Starts []string `json:"starts"`
+	Kinds  []string `json:"kinds"`
+	Search string   `json:"search"`
 }
 
 type eventWords struct {
@@ -246,51 +245,69 @@ func (r *renderer) words() map[string]string {
 	for _, k := range []string{"outside", "fit", "full", "stops", "unknown"} {
 		out[k] = i18n.T(r.cfg.Lang, "map."+k)
 	}
+	for _, k := range []string{"if", "then"} {
+		out[k] = i18n.T(r.cfg.Lang, "part."+k)
+	}
 	out["unsaid"] = i18n.T(r.cfg.Lang, "rule.unsaid")
 	return out
 }
 
 func (r *renderer) card(n *graph.Node) card {
-	lang := r.cfg.Lang
-	c := card{Key: n.Flow.Key, Name: n.Flow.Name, Purpose: n.Flow.Purpose, In: n.In, From: n.From, Out: n.Out, Kinds: n.Kinds}
-	words := []string{c.Name, c.Purpose, n.Flow.File}
-	for _, p := range n.In {
-		words = append(words, i18n.Event(lang, p.Event), p.Event, p.Arg)
-		start := i18n.Event(lang, p.Event) + " " + p.Arg
-		if p.Event == "schedule" {
-			said, crons := r.schedule(n.Flow)
-			words = append(append(words, said...), crons...)
-			start += strings.Join(said, ", ")
-		}
-		c.starts = append(c.starts, strings.TrimSpace(start))
+	j := n.Job
+	c := card{Key: n.Key, Name: j.Name, Flow: n.Flow.Key, File: filepath.Base(n.Flow.File), Purpose: j.Purpose, In: n.In, From: n.From, Out: n.Out, Kinds: n.Kinds, Guard: r.guard(j.If)}
+	for _, up := range n.After {
+		c.After = append(c.After, up.Key)
 	}
-	for _, j := range n.Flow.Jobs {
-		words = append(words, j.Name, j.If)
-		job := cardJob{Name: j.Name, Guard: r.guard(j.If)}
-		for _, s := range j.Steps {
-			if len(s.Actions) == 0 {
-				continue
-			}
-			words = append(words, s.Name, s.If)
-			for _, a := range s.Actions {
-				words = append(words, a.Raw, a.Purpose)
-				for _, d := range r.does(a) {
-					words = append(words, d.Text, d.Arg)
-					if !slices.Contains(c.Does, d) {
-						c.Does = append(c.Does, d)
-					}
-					if !slices.Contains(job.Does, d) {
-						job.Does = append(job.Does, d)
-					}
+	c.Starts = r.triggers(n.Flow)
+	words := append([]string{c.Name, c.Purpose, n.Flow.Name, n.Flow.File, j.If}, c.Starts...)
+	_, crons := r.schedule(n.Flow)
+	words = append(words, crons...)
+	for _, p := range n.In {
+		words = append(words, p.Event, p.Arg)
+	}
+	for _, s := range j.Steps {
+		if len(s.Actions) == 0 {
+			continue
+		}
+		words = append(words, s.Name, s.If)
+		for _, a := range s.Actions {
+			words = append(words, a.Raw, a.Purpose)
+			for _, d := range r.does(a) {
+				words = append(words, d.Text, d.Arg)
+				if !slices.Contains(c.Does, d) {
+					c.Does = append(c.Does, d)
 				}
 			}
-		}
-		if len(job.Does) > 0 {
-			c.Jobs = append(c.Jobs, job)
 		}
 	}
 	c.Search = strings.Join(slices.DeleteFunc(words, func(w string) bool { return w == "" }), "\n")
 	return c
+}
+
+// triggers says what a rule's workflow starts on, as its on: writes it: what
+// the condition narrows it to is the condition's to say.
+func (r *renderer) triggers(w *workflow.Workflow) []string {
+	lang := r.cfg.Lang
+	var out []string
+	for _, t := range w.Triggers {
+		if t.Event == "schedule" {
+			said, _ := r.schedule(w)
+			out = append(out, strings.TrimSpace(i18n.Event(lang, t.Event)+" "+strings.Join(said, ", ")))
+			continue
+		}
+		if _, ok := catalog.IssueEvents[t.Event]; !ok {
+			out = append(out, i18n.Event(lang, t.Event))
+			continue
+		}
+		types := t.Types
+		if len(types) == 0 {
+			types = []string{"*"}
+		}
+		for _, typ := range types {
+			out = append(out, i18n.Event(lang, t.Event+"."+typ))
+		}
+	}
+	return out
 }
 
 // does puts an action into words: its effects, or that there was no reading it.
@@ -317,52 +334,49 @@ type act struct {
 	Href    string     `json:"href,omitempty"`
 	Unsaid  bool       `json:"unsaid,omitempty"`
 	Does    []doing    `json:"does"`
-	// Stops are the workflows its token keeps from starting, and Unsure those
-	// it may or may not start.
+	// Stops are the rules its token keeps from starting, and Unsure those it
+	// may or may not start.
 	Stops  []string `json:"stops,omitempty"`
 	Unsure []string `json:"unsure,omitempty"`
 }
 
 type ruleView struct {
 	frame
-	Key, Name, Purpose, File, Href string
-	Data                           template.JS
+	Key, Flow, Name, Purpose, File, Href string
+	Data                                 template.JS
 }
 
 func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
-	w := n.Flow
+	w, j := n.Flow, n.Job
 	around, err := r.frame(root, n)
 	if err != nil {
 		return ruleView{}, err
 	}
-	v := ruleView{frame: around, Key: w.Key, Name: w.Name, Purpose: w.Purpose, File: filepath.Base(w.File), Href: r.source.file(w.File)}
+	file := r.source.file(w.File)
+	v := ruleView{frame: around, Key: n.Key, Flow: w.Key, Name: j.Name, Purpose: j.Purpose, File: filepath.Base(w.File), Href: file}
+	if file != "" {
+		v.Href = file + "#L" + strconv.Itoa(j.Line)
+	}
 	p := r.picture(n)
 	for _, b := range p.Boxes {
 		if b.Type == "near" && root == "" {
 			b.Href = "rule/" + b.Href
 		}
 	}
-	// The picture is the whole page, so it carries what a job tests and what
+	// The picture is the whole page, so it carries what the rule tests and what
 	// each of its calls is for, not only their names.
-	for _, j := range w.Jobs {
-		id := "job " + j.ID
-		for _, b := range p.Boxes {
-			if b.ID == id {
-				b.Acts = r.acts(v.Href, j)
-			}
-		}
-		for i, l := range p.Lines {
-			if l.To == id && l.How == "yes" {
-				p.Lines[i].Test = r.condition(j.If)
-			}
+	for _, b := range p.Boxes {
+		if b.ID == "job "+j.ID {
+			b.Test, b.Acts = r.condition(j.If), r.acts(file, n)
 		}
 	}
 	v.Data, err = script(map[string]any{"picture": p, "words": r.words()})
 	return v, err
 }
 
-// acts writes out the calls a job makes.
-func (r *renderer) acts(file string, j *workflow.Job) []act {
+// acts writes out the calls a rule makes.
+func (r *renderer) acts(file string, n *graph.Node) []act {
+	j := n.Job
 	var out []act
 	for _, s := range j.Steps {
 		for _, a := range s.Actions {
@@ -379,12 +393,12 @@ func (r *renderer) acts(file string, j *workflow.Job) []act {
 				if !ok {
 					continue
 				}
-				for _, l := range r.graph.Next(emit) {
+				for _, l := range others(r.graph.Next(emit), n) {
 					switch l.Starts {
 					case graph.StartsNo:
-						av.Stops = append(av.Stops, l.Node.Flow.Name)
+						av.Stops = append(av.Stops, l.Node.Job.Name)
 					case graph.StartsUnknown:
-						av.Unsure = append(av.Unsure, l.Node.Flow.Name)
+						av.Unsure = append(av.Unsure, l.Node.Job.Name)
 					}
 				}
 			}

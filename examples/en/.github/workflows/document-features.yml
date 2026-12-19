@@ -1,5 +1,4 @@
-# A feature is done once it is documented.
-name: Docs follow-up
+name: Feature requests
 on:
   issues:
     types: [closed]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # A feature is done once it is documented.
   document:
-    name: Open the follow-up
+    name: When a feature is closed as completed, open its docs issue
     if: contains(github.event.issue.labels.*.name, 'feature') && github.event.issue.state_reason == 'completed'
     runs-on: ubuntu-latest
     permissions:

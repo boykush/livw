@@ -1,5 +1,4 @@
-# 採否を決めるまで着手しない。
-name: 機能要望の採否
+name: 機能要望
 on:
   issues:
     types: [labeled]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # 採否を決めるまで着手しない。
   ask:
-    name: 採否待ち
+    name: triage が付いた機能要望を、採否待ちにする
     if: github.event.label.name == 'triage' && contains(github.event.issue.labels.*.name, 'feature')
     runs-on: ubuntu-latest
     steps:

@@ -20,12 +20,13 @@ import (
 // Dir is where GitHub looks for workflows, from the repository's root.
 var Dir = filepath.Join(".github", "workflows")
 
-// Workflow is one file: one rule of the team.
+// Workflow is one file: the rules of the team that share a context, one for
+// each job.
 type Workflow struct {
 	Key      string // file name without its extension
 	File     string // slash path from the repository's root
 	Name     string
-	Purpose  string // the comment above name:
+	Purpose  string // the comment above the file's first key
 	Triggers []Trigger
 	Jobs     []*Job
 }
@@ -41,12 +42,13 @@ type Trigger struct {
 // Job is one job. Conds gathers its own condition and those of the jobs it waits
 // for, since a job skipped takes with it the ones that need it.
 type Job struct {
-	ID, Name, If string
-	Needs        []string
-	Conds        []expr.Expr
-	Steps        []*Step
-	Line         int
-	cond         expr.Expr
+	// Name is the rule's, and Purpose what it is for: the comment above the job.
+	ID, Name, If, Purpose string
+	Needs                 []string
+	Conds                 []expr.Expr
+	Steps                 []*Step
+	Line                  int
+	cond                  expr.Expr
 }
 
 // Step is one step. Only what the site draws is kept.
@@ -231,7 +233,7 @@ func (r *reader) triggers(on *yaml.Node) []Trigger {
 }
 
 func (r *reader) job(id, n *yaml.Node, env scope) *Job {
-	j := &Job{ID: id.Value, Name: id.Value, Line: id.Line}
+	j := &Job{ID: id.Value, Name: id.Value, Line: id.Line, Purpose: paragraph(id.HeadComment)}
 	if v := get(n, "name"); v != nil {
 		j.Name = v.Value
 	}
@@ -404,22 +406,28 @@ func purposeAbove(doc, root *yaml.Node) string {
 		if generated.MatchString(c) {
 			return ""
 		}
-		if text != "" {
+		if text == "" {
+			text = paragraph(c)
+		}
+	}
+	return text
+}
+
+// paragraph reads the first paragraph of a comment.
+func paragraph(c string) string {
+	text := ""
+	for line := range strings.SplitSeq(c, "\n") {
+		m := comment.FindStringSubmatch(line)
+		if m != nil && strings.HasPrefix(m[1], "yaml-language-server") {
 			continue
 		}
-		for line := range strings.SplitSeq(c, "\n") {
-			m := comment.FindStringSubmatch(line)
-			if m != nil && strings.HasPrefix(m[1], "yaml-language-server") {
-				continue
+		if m == nil || m[1] == "" {
+			if text != "" {
+				break
 			}
-			if m == nil || m[1] == "" {
-				if text != "" {
-					break
-				}
-				continue
-			}
-			text = join(text, m[1])
+			continue
 		}
+		text = join(text, m[1])
 	}
 	return text
 }

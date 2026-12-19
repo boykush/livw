@@ -1,0 +1,56 @@
+name: Claude への依頼
+
+on:
+  # Only the owner's comments on issues start a run, never a pull request's, and
+  # claude-code-action refuses bots: no one else's text or code is run here.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [created]
+
+permissions: {}
+
+jobs:
+  # 起票時に渡さなかった Issue でも、owner がコメントで頼んだことに Claude が応える。
+  ask:
+    name: owner が Issue に @claude メンションでコメントしたら、Claude が応える
+    # The Claude Code token is readable from any workflow here, and Claude can push:
+    # a comment anyone else writes is text to read first, never a task to run.
+    # A pull request's comments arrive as issue_comment too, and are left for a rule
+    # of their own.
+    if: >-
+      github.event.comment.user.login == github.repository_owner &&
+      !github.event.issue.pull_request &&
+      contains(github.event.comment.body, '@claude')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: ask-claude-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read # checkout
+      id-token: write # the Claude Code token and the Claude GitHub App's token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The same tools as CI, so Claude runs the checks its pull request will meet.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+
+      - name: Fetch the Claude Code token
+        id: claude-token
+        uses: boykush/workflows/.github/actions/claude-code-token@0e5aa6398d01faefeca7a74736c4facc68bf90c2 # v1.3.0
+
+      # No prompt: the action reads the comment that mentions @claude as the request,
+      # answers in a comment of its own, and cuts the only branch Claude can push to.
+      # No github_token either, so the pull request is claude[bot]'s for the owner to approve.
+      # livw[gh issue comment]: コメントで頼まれたことに応える。
+      - name: Respond
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        with:
+          claude_code_oauth_token: ${{ steps.claude-token.outputs.token }}
+          # Opus by its alias, as in start-work.yml. The appended lines only say how a
+          # change is finished here: what to do is the comment's to say.
+          claude_args: >-
+            --model opus
+            --allowedTools "Bash(gh pr create:*),Bash(gh issue view:*),Bash(mise run:*),Bash(go:*),Bash(gofmt:*)"
+            --append-system-prompt "When the comment asks for a change to the code: run `mise run check`, and `go run . check` in the root and with `-C examples/en` and `-C examples/ja`, fix what they report, then commit, push, and open the pull request with `gh pr create` against the default branch, its body ending with `Closes #<the issue's number>`. When it only asks a question, answer in your comment and open no pull request."

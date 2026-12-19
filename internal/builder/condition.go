@@ -114,13 +114,9 @@ func (r *renderer) operand(o expr.Operand) token {
 	return token{Kind: "path", Text: strings.TrimPrefix(o.Path, "github.event."), Path: o.Path}
 }
 
-// drawn are the tests a picture shows already: the event is the state a line
-// leaves, and so is the label or type the event was about.
-var drawn = map[string]bool{"event": true, "activity": true, "event-label": true, "event-type": true}
-
-// guard names what a job's condition tests, for the lifecycle, where the rule's
-// page has it in full. A test livw has no words for is "…": the name still
-// says there is one.
+// guard names everything a rule's condition tests, for the lifecycle, where
+// the rule's page has it in full. A test livw has no words for is "…": the
+// name still says there is one.
 func (r *renderer) guard(srcs ...string) string {
 	var out []string
 	add := func(s string) {
@@ -139,7 +135,7 @@ func (r *renderer) guard(srcs ...string) string {
 				switch {
 				case t.Kind == "code":
 					add("…")
-				case (t.Kind == "prop" || t.Kind == "path" && i == 0) && !r.elsewhere(t, cl.Test):
+				case t.Kind == "prop" || t.Kind == "path" && i == 0:
 					add(t.Text)
 				}
 			}
@@ -153,19 +149,4 @@ func (c *condition) clauses() []clause {
 		return nil
 	}
 	return c.Clauses
-}
-
-// elsewhere says a test is drawn as something other than a guard. A label that
-// is no kind is a state of its own, with a line from it.
-func (r *renderer) elsewhere(t token, test []token) bool {
-	key := names[t.Path]
-	if key != "label" {
-		return drawn[key]
-	}
-	for _, v := range test {
-		if v.Kind == "value" && slices.Contains(r.cfg.Kinds.Labels, v.Text) {
-			return false
-		}
-	}
-	return true
 }

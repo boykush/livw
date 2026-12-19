@@ -1,5 +1,4 @@
-# 担当者の割り当てを着手とみなす。
-name: 担当者割り当てによる着手
+name: 着手
 on:
   issues:
     types: [assigned]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # 担当者の割り当てを着手とみなす。
   start:
-    name: 着手
+    name: 担当者が割り当てられたら、着手する
     runs-on: ubuntu-latest
     permissions:
       contents: write

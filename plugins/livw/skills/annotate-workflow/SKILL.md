@@ -10,9 +10,16 @@ livw draws a team's rules from its workflows. It reads what a script does from t
 ## The form
 
 ```yaml
-# Nothing starts unread.                             <- what the rule is for, in one short sentence
-name: When an issue is opened, queue it for triage   # <- the rule: when what happens, what is done
-...
+name: Triage                         # <- the context the file's rules share
+on:
+  issues:
+    types: [opened]
+jobs:
+  # Nothing starts unread.           <- what the rule is for, in one short sentence
+  triage:
+    name: When an issue is opened, queue it for triage   # <- the rule
+    if: ...
+    steps:
       - run: |
           # livw: Tells unread issues apart.
           gh issue edit "$NUMBER" --add-label triage
@@ -37,11 +44,16 @@ await markUnread(issue);
 
 Say what the call is for, not what it does: livw already draws that. "Adds the triage label" says nothing new. "Tells unread issues apart" does. If neither the code nor its history tells you what it is for, ask. Do not make one up.
 
-Keep it to one short sentence, since the site shows it in a table cell. Name the workflow as its rule, what happens and then what is done, short enough to read in a list: the conditions have a place of their own on the page. Name jobs after the case they handle, such as "No steps". Write it in the language the workflow's other comments are in.
+Keep it to one short sentence, since the site shows it in a table cell. Write it in the language the workflow's other comments are in.
 
-## One workflow, one transition
+## A job is a rule
 
-A workflow that moves an issue from one state to the next reads as one rule. If a file holds several unrelated ones, say so and suggest splitting it. Do not split it unasked.
+A rule is what starts it, what it tests and what it does. A job holds all three: its workflow's `on:`, its own `if:`, and its steps. So each job is one rule on the site, and the workflow is the context its rules share.
+
+- Name the job as its rule: what happens, what it tests, then what is done, short enough to read in a list. "When an issue the owner files is a bug, queue it for triage" says all three. Two jobs that branch on the body are two rules, and each name says its own case.
+- Name the workflow after the context, with a noun phrase such as "Triage". Its name is not shown as a rule.
+- A job that `needs` another starts when that one is done. livw draws the line from one rule to the next.
+- A job that does nothing to an issue is no rule and is not drawn. One that needs it still carries its condition.
 
 ## Check
 

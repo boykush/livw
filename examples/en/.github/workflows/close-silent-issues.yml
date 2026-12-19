@@ -1,5 +1,4 @@
-# Issues nobody can act on do not pile up.
-name: Silent issue cleanup
+name: Cleanup
 on:
   schedule:
     - cron: "0 0 * * 1-5"
@@ -9,8 +8,9 @@ permissions:
   contents: read
 
 jobs:
+  # Issues nobody can act on do not pile up.
   close:
-    name: Silent for two weeks
+    name: Every weekday, close the issues silent on needs-info for two weeks
     runs-on: ubuntu-latest
     steps:
       - id: app-token

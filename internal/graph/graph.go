@@ -54,18 +54,25 @@ var startsBy = map[workflow.Token]Starts{
 	workflow.TokenUnknown: StartsUnknown,
 }
 
-// Node is one workflow with its two ends.
+// Node is one rule: a job, with the triggers of its workflow, its own condition
+// and what it does. The workflow only gathers rules that share a context.
 type Node struct {
 	Flow *workflow.Workflow
-	In   []Port
+	Job  *workflow.Job
+	// Key names the rule across the site: its file's, then its job's.
+	Key string
+	In  []Port
 	// From are the states an issue has to be in already, whatever starts the
 	// workflow: a label its conditions require, or one it takes off.
 	From  []Port
 	Out   []Emit
 	Kinds []string
+	// After are the rules this one waits for with needs. It starts when they are
+	// done, not on its triggers.
+	After []*Node
 }
 
-// Graph is every workflow about issues.
+// Graph is every rule about issues.
 type Graph struct {
 	Nodes []*Node
 	Kinds []string // "label:bug", "type:Bug"
@@ -92,15 +99,45 @@ var argPath = map[string]string{
 	"issues.typed": typedPath, "issues.untyped": typedPath,
 }
 
-// Build joins the workflows that are about issues.
+// Build joins the rules that are about issues. A job that does nothing to an
+// issue is no rule: one that needs it gets its condition all the same.
 func Build(flows []*workflow.Workflow, kinds config.Kinds) *Graph {
 	g := &Graph{Kinds: kindIDs(flows, kinds), kinds: kinds}
 	for _, w := range flows {
-		if w.AboutIssues() {
-			g.Nodes = append(g.Nodes, g.node(w))
+		if !w.AboutIssues() {
+			continue
+		}
+		jobs := map[string]*Node{}
+		for _, j := range w.Jobs {
+			if acts(j) {
+				jobs[j.ID] = g.node(w, j)
+				g.Nodes = append(g.Nodes, jobs[j.ID])
+			}
+		}
+		for _, j := range w.Jobs {
+			for _, need := range j.Needs {
+				if n, up := jobs[j.ID], jobs[need]; n != nil && up != nil {
+					n.After = append(n.After, up)
+				}
+			}
 		}
 	}
 	return g
+}
+
+func acts(j *workflow.Job) bool {
+	return slices.ContainsFunc(j.Steps, func(s *workflow.Step) bool { return len(s.Actions) > 0 })
+}
+
+// Then lists the rules that wait for this one.
+func (g *Graph) Then(n *Node) []*Node {
+	var out []*Node
+	for _, m := range g.Nodes {
+		if slices.Contains(m.After, n) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // kindIDs takes the labels from the config, and the issue types from the
@@ -130,10 +167,15 @@ func kindIDs(flows []*workflow.Workflow, kinds config.Kinds) []string {
 func Conds(w *workflow.Workflow) []expr.Expr {
 	var out []expr.Expr
 	for _, j := range w.Jobs {
-		out = append(out, j.Conds...)
-		for _, s := range j.Steps {
-			out = append(out, s.Cond)
-		}
+		out = append(out, conds(j)...)
+	}
+	return out
+}
+
+func conds(j *workflow.Job) []expr.Expr {
+	out := slices.Clone(j.Conds)
+	for _, s := range j.Steps {
+		out = append(out, s.Cond)
 	}
 	return out
 }
@@ -145,22 +187,15 @@ type path struct {
 	token   workflow.Token
 }
 
-func (g *Graph) node(w *workflow.Workflow) *Node {
-	n, kinds := &Node{Flow: w}, g.kinds
+func (g *Graph) node(w *workflow.Workflow, j *workflow.Job) *Node {
+	n, kinds := &Node{Flow: w, Job: j, Key: w.Key + "." + j.ID}, g.kinds
 	var paths []path
-	for _, j := range w.Jobs {
-		acts := false
-		for _, s := range j.Steps {
-			if len(s.Actions) > 0 {
-				acts = true
-				paths = append(paths, path{append(slices.Clone(j.Conds), s.Cond), s.Actions, s.Token})
-			}
-		}
-		if !acts {
-			paths = append(paths, path{conds: j.Conds})
+	for _, s := range j.Steps {
+		if len(s.Actions) > 0 {
+			paths = append(paths, path{append(slices.Clone(j.Conds), s.Cond), s.Actions, s.Token})
 		}
 	}
-	starts := ports(w)
+	starts := ports(w, j)
 	for _, kind := range append([]string{Any}, g.Kinds...) {
 		for _, start := range starts {
 			for _, p := range paths {
@@ -188,14 +223,7 @@ func (g *Graph) node(w *workflow.Workflow) *Node {
 	return n
 }
 
-// Job is the part of a node that one of its jobs makes up.
-func (g *Graph) Job(n *Node, j *workflow.Job) *Node {
-	w := *n.Flow
-	w.Jobs = []*workflow.Job{j}
-	return g.node(&w)
-}
-
-// InOrder lists the workflows as an issue meets them: from the ones a new issue
+// InOrder lists the rules as an issue meets them: from the ones a new issue
 // starts, step by step, and then those no chain of events leads to.
 func (g *Graph) InOrder() []*Node {
 	var out []*Node
@@ -207,6 +235,7 @@ func (g *Graph) InOrder() []*Node {
 				continue
 			}
 			out = append(out, n)
+			queue = append(queue, g.Then(n)...)
 			for _, e := range n.Out {
 				if e.Starts == StartsNo {
 					continue
@@ -218,7 +247,7 @@ func (g *Graph) InOrder() []*Node {
 		}
 	}
 	for _, n := range g.Nodes {
-		if slices.ContainsFunc(n.In, func(p Port) bool { return p.Event == "issues.opened" }) {
+		if len(n.After) == 0 && slices.ContainsFunc(n.In, func(p Port) bool { return p.Event == "issues.opened" }) {
 			follow(n)
 		}
 	}
@@ -290,9 +319,9 @@ func eachSet(labels []string, try func(map[string]bool) bool) bool {
 	return false
 }
 
-// ports lists what a workflow starts on, with one port for each label its
+// ports lists what a rule starts on, with one port for each label its
 // conditions ask after and one for a label they do not.
-func ports(w *workflow.Workflow) []Port {
+func ports(w *workflow.Workflow, j *workflow.Job) []Port {
 	var out []Port
 	for _, t := range w.Triggers {
 		if _, ok := catalog.IssueEvents[t.Event]; !ok {
@@ -305,7 +334,7 @@ func ports(w *workflow.Workflow) []Port {
 		}
 		for _, typ := range types {
 			event := t.Event + "." + typ
-			for _, c := range Conds(w) {
+			for _, c := range conds(j) {
 				for _, arg := range c.Compared(argPath[event]) {
 					p := Port{Event: event, Arg: arg}
 					if !slices.ContainsFunc(out, func(q Port) bool { return q.ID() == p.ID() }) {
@@ -370,11 +399,12 @@ func addEmit(out []Emit, e catalog.Effect, token workflow.Token, kind string, ki
 	return append(out, emit)
 }
 
-// Next lists the workflows an event leads to.
+// Next lists the rules an event leads to. One that waits for another starts
+// when that one is done, so no event leads to it.
 func (g *Graph) Next(e Emit) []Link {
 	var out []Link
 	for _, n := range g.Nodes {
-		if slices.ContainsFunc(n.In, func(p Port) bool { return meets(e.Port, p) }) {
+		if len(n.After) == 0 && slices.ContainsFunc(n.In, func(p Port) bool { return meets(e.Port, p) }) {
 			out = append(out, Link{n, e.Starts})
 		}
 	}
