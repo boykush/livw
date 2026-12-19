@@ -241,14 +241,14 @@ func parseIssue(verb string, args []string) (Operation, error) {
 var projectCommands = map[string]map[string]bool{
 	// The value of a flag is true when it takes one.
 	"item-add":     {"--owner": true, "--url": true},
-	"item-edit":    {"--id": true, "--project-id": true, "--field-id": true, "--single-select-option-id": true, "--iteration-id": true, "--text": true, "--number": true, "--date": true, "--title": true, "--body": true, "--clear": false},
+	"item-edit":    {"--owner": true, "--url": true, "--field": true, "--value": true, "--id": true, "--project-id": true, "--field-id": true, "--single-select-option-id": true, "--iteration-id": true, "--text": true, "--number": true, "--date": true, "--title": true, "--body": true, "--clear": false},
 	"item-archive": {"--owner": true, "--id": true, "--undo": false},
 	"item-delete":  {"--owner": true, "--id": true},
 }
 
 // parseProject reads a gh project command. The Project is named by the number
-// before the flags, where the command takes one; item-edit names it only by a
-// node id, which says nothing to a reader.
+// before the flags. item-edit given node ids instead names none, as a node id
+// says nothing to a reader.
 func parseProject(verb string, args []string) (op Operation, ok bool, err error) {
 	flags, ok := projectCommands[verb]
 	if !ok {
