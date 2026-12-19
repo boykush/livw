@@ -1,5 +1,5 @@
-# ワークフローが付け外しし、条件で調べるラベル。push されると
-# apply-labels.yml が `livw apply` で GitHub に作る。消すことはしない。
+# ワークフローが付け外しし、条件で調べるラベル。main に push されると
+# apply.yml が `livw apply` で GitHub に作る。消すことはしない。
 
 # リリースまでの段階。マージ、ステージングへの反映、検証の順に進む。
 - name: release/merged

@@ -51,9 +51,15 @@ A schedule is shown as a time, such as "Weekdays at 00:00 UTC", with its cron be
 timezone: Asia/Tokyo
 ```
 
-## Labels
+## Resources
 
-The workflows are read; the labels they rely on are declared beside them, in `.github/livw/labels.yaml`:
+The workflows are read; the resources they rely on on GitHub are declared beside them, one file for each kind under `.github/livw/`. Each file is optional: without it, livw leaves that kind alone.
+
+`livw apply` creates the declared resources missing on GitHub and brings the others up to date. It never deletes: what is on GitHub and not declared is listed and left as it is, and `--dry-run` prints the changes without making them. It takes the token from `GH_TOKEN` or `GITHUB_TOKEN` and the repository from `GITHUB_REPOSITORY` or the git remote. [apply.yml](.github/workflows/apply.yml) runs it whenever a declaration changes on main.
+
+### Labels
+
+`.github/livw/labels.yaml` lists the labels; in a workflow, applying them needs `issues: write`:
 
 ```yaml
 - name: triage
@@ -61,9 +67,7 @@ The workflows are read; the labels they rely on are declared beside them, in `.g
   description: Not read yet
 ```
 
-`livw apply` creates the labels missing on GitHub and sets the color and description of each declared one. It never deletes: a label on GitHub that is not declared is listed and left as it is, and `--dry-run` prints the changes without making them. It takes the token from `GH_TOKEN` or `GITHUB_TOKEN` (in a workflow, `issues: write` is enough) and the repository from `GITHUB_REPOSITORY` or the git remote. [apply-labels.yml](.github/workflows/apply-labels.yml) runs it whenever the declaration changes on main.
-
-With the file in place, `livw check` reports a label the workflows add, take off, test for or start on that it does not declare. The file is optional: without it, livw leaves labels alone.
+`livw apply` sets each declared label's color and description to what it declares. With the file in place, `livw check` reports a label the workflows add, take off, test for or start on that it does not declare.
 
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.
 

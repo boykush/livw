@@ -21,12 +21,15 @@ func init() {
 var applyCmd = &cobra.Command{
 	Use:   "apply",
 	Short: "Create on GitHub what .github/livw declares",
-	Long: `Create the labels declared in .github/livw/labels.yaml, and set the color and
-description of each to what it declares. A label on GitHub that is not declared
-is listed and left as it is: apply never deletes.
+	Long: `Create on GitHub the resources the workflows rely on, as the files under
+.github/livw declare them, and bring the declared ones up to date. A resource on
+GitHub that is not declared is listed and left as it is: apply never deletes.
 
-The token comes from GH_TOKEN or GITHUB_TOKEN; a workflow needs issues: write.
-The repository comes from GITHUB_REPOSITORY, or else the git remote origin.`,
+  .github/livw/labels.yaml   labels: name, color, description
+
+The token comes from GH_TOKEN or GITHUB_TOKEN; for labels a workflow needs
+issues: write. The repository comes from GITHUB_REPOSITORY, or else the git
+remote origin.`,
 	Args: cobra.NoArgs,
 	RunE: func(*cobra.Command, []string) error {
 		d, problems, err := declare.Load(root)
@@ -40,7 +43,7 @@ The repository comes from GITHUB_REPOSITORY, or else the git remote origin.`,
 			return fmt.Errorf("%d to fix in the declarations", len(problems))
 		}
 		if !d.HasLabels {
-			fmt.Printf("nothing to apply: there is no %s\n", filepath.ToSlash(declare.LabelsFile))
+			fmt.Printf("nothing to apply: %s declares no resources\n", filepath.ToSlash(declare.Dir))
 			return nil
 		}
 		gh, err := github.FromEnv(root)
@@ -48,7 +51,7 @@ The repository comes from GITHUB_REPOSITORY, or else the git remote origin.`,
 			return err
 		}
 		if gh.Token == "" && !dryRun {
-			return errors.New("set GH_TOKEN or GITHUB_TOKEN to a token that can write issues")
+			return errors.New("set GH_TOKEN or GITHUB_TOKEN to a token that can change the declared resources")
 		}
 		fmt.Printf("labels of %s:\n", gh.Repo)
 		_, err = declare.ApplyLabels(os.Stdout, gh, d.Labels, dryRun)
