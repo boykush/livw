@@ -36,6 +36,7 @@ var en = map[string]string{
 	"rule.map":       "Open in lifecycle",
 	"rule.flow":      "Open its workflow",
 	"rule.unsaid":    "No purpose",
+	"rule.may":       "Only if the agent decides to (a safe output)",
 
 	"prop.event":           "Event",
 	"prop.ref":             "Ref",

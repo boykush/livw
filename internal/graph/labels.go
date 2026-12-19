@@ -20,13 +20,13 @@ const prLabelsPath = "github.event.pull_request.labels.*.name"
 
 // Labels lists the labels the workflows name: the ones their calls add, take
 // off or list issues by, the ones their conditions test for, and the ones
-// their triggers start on. A label known only when the workflow runs is left
-// out.
+// their triggers start on. A label known only when the workflow runs, or a
+// pattern of labels, is left out.
 func Labels(flows []*workflow.Workflow) []LabelUse {
 	var out []LabelUse
 	add := func(label, file string, line int) {
 		u := LabelUse{label, file, line}
-		if label != "" && !strings.Contains(label, "$") && !slices.Contains(out, u) {
+		if label != "" && !strings.ContainsAny(label, "$*") && !slices.Contains(out, u) {
 			out = append(out, u)
 		}
 	}

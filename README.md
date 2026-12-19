@@ -27,6 +27,26 @@ livw reads what a script does from the script, so a comment says what the call i
 await markUnread(issue);
 ```
 
+An agentic workflow from [gh-aw](https://github.github.com/gh-aw/) is read from the Markdown a person writes, not from the `.lock.yml` compiled from it. Its frontmatter's `on:` and `if:` start and narrow it as any workflow's do, and each safe output about issues is something it does, with the values it declares, such as the labels `add-labels` allows. The marker goes at the head of the frontmatter, and a comment above a safe output says what it is for:
+
+```markdown
+---
+# livw: enabled
+name: Feature requests
+description: When a feature awaits a decision, an agent weighs it and may accept it
+on:
+  issues:
+    types: [labeled]
+    names: [needs-decision]
+safe-outputs:
+  # Accepts what plainly fits, which readies it.
+  add-labels:
+    allowed: [accepted]
+---
+```
+
+The file is one rule, named by its `description:`. A safe output is what the agent may do, not what it will, and the site says so. Without a `github-token` or `github-app` under `safe-outputs:`, gh-aw takes the secret `GH_AW_GITHUB_TOKEN` when the repository has one and `GITHUB_TOKEN` when not, so livw cannot tell whether what it does starts the next workflow.
+
 `livw --help` describes the form, and `livw check` lists what is left unsaid. [annotate-workflow](plugins/livw/skills/annotate-workflow/SKILL.md) is the skill that has a coding agent write the comments, and [internal/catalog](internal/catalog) is the list of operations and events livw knows.
 
 ## Install
@@ -113,6 +133,7 @@ GH_TOKEN=$(gh auth token) livw apply --only projects --dry-run
 - A value is known when the script or an `env:` writes it out. Nothing is run to find one.
 - A cron livw has no sure words for, such as one that names a month, is shown as written. A zone that changes its clocks has no one local time for a cron, so its times stay in UTC.
 - Conditions are read from `if:`. A branch inside a script is not.
+- Of an agentic workflow, the safe outputs about issues are read. gh-aw's own triggers, such as `slash_command:`, `label_command:` and the shorthand `on: issue labeled bug`, are shown as written and lead from no other rule.
 
 ## License
 

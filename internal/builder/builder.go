@@ -252,6 +252,7 @@ func (r *renderer) words() map[string]string {
 		out[k] = i18n.T(r.cfg.Lang, "part."+k)
 	}
 	out["unsaid"] = i18n.T(r.cfg.Lang, "rule.unsaid")
+	out["may"] = i18n.T(r.cfg.Lang, "rule.may")
 	return out
 }
 
@@ -336,7 +337,9 @@ type act struct {
 	Raw     string     `json:"raw"`
 	Href    string     `json:"href,omitempty"`
 	Unsaid  bool       `json:"unsaid,omitempty"`
-	Does    []doing    `json:"does"`
+	// May marks a call the agent is allowed, not bound, to make.
+	May  bool    `json:"may,omitempty"`
+	Does []doing `json:"does"`
 	// Stops are the rules its token keeps from starting, and Unsure those it
 	// may or may not start.
 	Stops  []string `json:"stops,omitempty"`
@@ -383,7 +386,7 @@ func (r *renderer) acts(file string, n *graph.Node) []act {
 	var out []act
 	for _, s := range j.Steps {
 		for _, a := range s.Actions {
-			av := act{If: r.condition(s.If), Purpose: a.Purpose, Raw: a.Raw, Unsaid: a.Writes() && a.Purpose == "", Does: r.does(a)}
+			av := act{If: r.condition(s.If), Purpose: a.Purpose, Raw: a.Raw, Unsaid: a.Writes() && a.Purpose == "", May: a.May, Does: r.does(a)}
 			href := file
 			if a.File != "" {
 				href = r.source.file(a.File)

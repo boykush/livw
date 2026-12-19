@@ -43,6 +43,7 @@
       pills.append(pill);
     });
     row.append(pills);
+    if (a.may) row.append(el('p', 'quiet', words.may));
     if (a.purpose) row.append(el('p', '', a.purpose));
     else if (a.unsaid) row.append(el('p', 'quiet', words.unsaid));
     if (a.if) row.append(cond(a.if));

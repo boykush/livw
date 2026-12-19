@@ -64,3 +64,27 @@ func TestEveryKindCanBeDrawn(t *testing.T) {
 		}
 	}
 }
+
+func TestSafeOutput(t *testing.T) {
+	for name, c := range map[string]struct {
+		settings map[string][]string
+		want     []catalog.Effect
+	}{
+		"add-labels":      {map[string][]string{"allowed": {"a", "b"}, "max": {"3"}}, []catalog.Effect{{Kind: "label", Arg: "a"}, {Kind: "label", Arg: "b"}}},
+		"remove-labels":   {nil, []catalog.Effect{{Kind: "unlabel"}}},
+		"create-issue":    {map[string][]string{"labels": {"bug"}, "assignees": {"copilot"}}, []catalog.Effect{{Kind: "open"}, {Kind: "label", Arg: "bug"}, {Kind: "assign", Arg: "copilot"}}},
+		"assign-to-agent": {nil, []catalog.Effect{{Kind: "assign", Arg: "copilot"}}},
+		"update-project":  {map[string][]string{"project": {"https://github.com/orgs/o/projects/1"}}, []catalog.Effect{{Kind: "project", Arg: "https://github.com/orgs/o/projects/1"}}},
+		"close-issue":     {map[string][]string{"target": {"*"}}, []catalog.Effect{{Kind: "close"}}},
+	} {
+		op, ok := catalog.SafeOutput(name, c.settings)
+		if !ok || op.Surface != catalog.Agentic || op.Name != name || !slices.Equal(op.Effects, c.want) {
+			t.Errorf("%s: got %v %v", name, op, ok)
+		}
+	}
+	for _, name := range []string{"create-pull-request", "noop", "github-token", "add-labelz"} {
+		if _, ok := catalog.SafeOutput(name, nil); ok {
+			t.Errorf("%s is no business of livw's", name)
+		}
+	}
+}

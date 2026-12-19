@@ -36,6 +36,7 @@ var ja = map[string]string{
 	"rule.map":       "ライフサイクルで開く",
 	"rule.flow":      "ワークフローで開く",
 	"rule.unsaid":    "目的の記載なし",
+	"rule.may":       "エージェントが判断したときだけ（safe output）",
 
 	"prop.event":           "イベント",
 	"prop.ref":             "Ref",

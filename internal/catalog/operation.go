@@ -23,8 +23,9 @@ type Effect struct {
 	Arg  string
 }
 
-// Dynamic says the argument is only known when the workflow runs.
-func (e Effect) Dynamic() bool { return strings.Contains(e.Arg, "$") }
+// Dynamic says the argument is only known when the workflow runs: a variable,
+// or a pattern such as the labels a safe output may add.
+func (e Effect) Dynamic() bool { return strings.ContainsAny(e.Arg, "$*") }
 
 // Operation is one annotated call to GitHub.
 type Operation struct {

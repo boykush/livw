@@ -73,6 +73,8 @@ type Action struct {
 	// Unread marks a call about issues that livw could not put into words, and
 	// that no comment names. It is drawn as just that, never guessed at.
 	Unread bool
+	// May marks what an agent is allowed to do, not bound to: a safe output.
+	May bool
 }
 
 // Writes says whether the action changes anything.
@@ -107,16 +109,26 @@ func Load(root string) ([]*Workflow, []Problem, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	names := map[string]bool{}
+	for _, e := range entries {
+		names[e.Name()] = true
+	}
 	var flows []*Workflow
 	var problems []Problem
 	for _, e := range entries {
 		ext := filepath.Ext(e.Name())
-		if e.IsDir() || ext != ".yml" && ext != ".yaml" {
+		if e.IsDir() || ext != ".yml" && ext != ".yaml" && ext != agenticExt || compiled(names, e.Name()) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, Dir, e.Name()))
 		if err != nil {
 			return nil, nil, err
+		}
+		if ext == agenticExt {
+			var ok bool
+			if data, ok = frontmatter(data); !ok {
+				continue // Markdown, but no workflow
+			}
 		}
 		file := filepath.ToSlash(filepath.Join(Dir, e.Name()))
 		enabled, marks := Head(file, data)
@@ -141,7 +153,8 @@ func Load(root string) ([]*Workflow, []Problem, error) {
 	return flows, problems, nil
 }
 
-// The marker is a comment above name: that says whether livw reads the file.
+// The marker is a comment above name: that says whether livw reads the file,
+// in an agentic workflow's frontmatter as in any other.
 // It is a comment, as GitHub refuses a key it does not know, and it is its place
 // at the head of the file that tells it from the livw: notes on calls.
 const (
@@ -234,8 +247,16 @@ func (r *reader) report(line int, fatal bool, format string, args ...any) {
 	r.problems = append(r.problems, Problem{r.file, line, fmt.Sprintf(format, args...), fatal})
 }
 
-// Parse reads one workflow file, without the actions it uses.
+// Parse reads one workflow file, without the actions it uses. An agentic
+// workflow's is read from its frontmatter.
 func Parse(file string, data []byte) (*Workflow, []Problem) {
+	if filepath.Ext(file) == agenticExt {
+		fm, ok := frontmatter(data)
+		if !ok {
+			return nil, []Problem{{file, 1, "no frontmatter between --- lines", true}}
+		}
+		data = fm
+	}
 	return parse("", file, data)
 }
 
@@ -251,6 +272,9 @@ func parse(repo, file string, data []byte) (*Workflow, []Problem) {
 		return nil, r.problems
 	}
 	root := doc.Content[0]
+	if filepath.Ext(file) == agenticExt {
+		return r.agentic(root, &doc), r.problems
+	}
 	base := filepath.Base(file)
 	w := &Workflow{File: file, Key: strings.TrimSuffix(base, filepath.Ext(base))}
 	w.Name = w.Key
