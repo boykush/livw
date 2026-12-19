@@ -1,0 +1,17 @@
+# Issue を計画する Project。Status はラベルに従って動くだけで、ワークフローの
+# きっかけにはならない。`livw apply` は各 option の id を保つので、大文字小文字の
+# 変更や色・並び順を変えても Issue の Status は外れない。
+owner: example-org # 例示用で、実在の Project ではない
+number: 1
+fields:
+  Status:
+    options:
+      - name: 未着手
+        color: gray
+      - name: 作業中
+        color: yellow
+        description: 誰かが取りかかっている
+      - name: レビュー中
+        color: blue
+      - name: 完了
+        color: purple

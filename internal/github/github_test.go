@@ -28,3 +28,18 @@ func TestFromValues(t *testing.T) {
 		t.Errorf("token %q, want GH_TOKEN's", c.Token)
 	}
 }
+
+func TestGraphQLURL(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://api.github.com":          "https://api.github.com/graphql",
+		"https://ghe.example.com/api/v3/": "https://ghe.example.com/api/graphql",
+		"https://ghe.example.com/api/v3":  "https://ghe.example.com/api/graphql",
+	} {
+		if got := (&Client{BaseURL: base}).GraphQLURL(); got != want {
+			t.Errorf("%s: got %s, want %s", base, got, want)
+		}
+	}
+	if got := (&Client{BaseURL: "x", GraphQL: "y"}).GraphQLURL(); got != "y" {
+		t.Errorf("got %s, want GITHUB_GRAPHQL_URL's", got)
+	}
+}

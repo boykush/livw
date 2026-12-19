@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  apply:
-    name: Apply
+  labels:
+    name: Apply labels
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout
@@ -30,6 +30,36 @@ jobs:
           cache: false # a run that writes to the repository builds from nothing a cache could carry in
 
       # This repository is livw itself, so it applies with the code it is at.
-      - run: go run . apply
+      - run: go run . apply --only labels
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # GITHUB_TOKEN reaches no Project, so the boykush-projects App applies them,
+  # and it may sign only for runs on main.
+  projects:
+    name: Apply Projects
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checkout
+      id-token: write # sign the App's token through KMS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: go
+          cache: false # a run that writes to GitHub builds from nothing a cache could carry in
+
+      - id: token
+        uses: boykush/workflows/.github/actions/github-app-token@7b40b64cc95e385d3702c1ed8334a8d6b8591e92 # v1.4.0
+        with:
+          app: boykush-projects
+          owner: boykush-org
+          permission-organization-projects: write
+
+      - run: go run . apply --only projects
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}

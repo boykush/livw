@@ -6,9 +6,11 @@ package declare
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/boykush/livw/internal/workflow"
 )
@@ -26,21 +28,53 @@ type Declarations struct {
 	Labels []Label
 	// HasLabels says the labels file exists, even when it lists none.
 	HasLabels bool
+	// Projects has one entry for each folder in ProjectsDir.
+	Projects []Project
 }
+
+// Empty says nothing is declared.
+func (d *Declarations) Empty() bool { return !d.HasLabels && len(d.Projects) == 0 }
 
 // Load reads the declarations under root. Problems are entries to fix; an
 // error is a file that cannot be read at all.
 func Load(root string) (*Declarations, []workflow.Problem, error) {
 	d := &Declarations{}
+	var problems []workflow.Problem
 	data, err := os.ReadFile(filepath.Join(root, LabelsFile))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return d, nil, nil
 	case err != nil:
 		return nil, nil, err
+	default:
+		d.HasLabels = true
+		d.Labels, problems = ParseLabels(filepath.ToSlash(LabelsFile), data)
 	}
-	d.HasLabels = true
-	var problems []workflow.Problem
-	d.Labels, problems = ParseLabels(filepath.ToSlash(LabelsFile), data)
+	entries, err := os.ReadDir(filepath.Join(root, ProjectsDir))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, err
+	}
+	for _, e := range entries {
+		dir := filepath.ToSlash(filepath.Join(ProjectsDir, e.Name()))
+		if !e.IsDir() {
+			// A file of its own here is likely a Project in the wrong place.
+			if ext := filepath.Ext(e.Name()); ext == ".yaml" || ext == ".yml" {
+				problems = append(problems, workflow.Problem{File: dir, Line: 1,
+					Message: fmt.Sprintf("a Project is declared in a folder of its own, as %s/%s/%s", ProjectsDir, strings.TrimSuffix(e.Name(), ext), ProjectFile)})
+			}
+			continue
+		}
+		file := dir + "/" + ProjectFile
+		data, err := os.ReadFile(filepath.Join(root, file))
+		if errors.Is(err, fs.ErrNotExist) {
+			problems = append(problems, workflow.Problem{File: dir, Line: 1, Message: fmt.Sprintf("the folder has no %s declaring its Project", ProjectFile)})
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		p, found := ParseProject(file, data)
+		problems = append(problems, found...)
+		d.Projects = append(d.Projects, p)
+	}
 	return d, problems, nil
 }

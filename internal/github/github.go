@@ -1,4 +1,5 @@
-// Package github is the little of GitHub's REST API that apply needs.
+// Package github is the little of GitHub's REST and GraphQL APIs that apply
+// needs.
 package github
 
 import (
@@ -30,6 +31,8 @@ type Label struct {
 // Client calls the API for one repository, "owner/name".
 type Client struct {
 	BaseURL string
+	// GraphQL is the GraphQL endpoint; empty is the one beside BaseURL.
+	GraphQL string
 	Token   string
 	Repo    string
 	HTTP    *http.Client
@@ -40,6 +43,7 @@ type Client struct {
 // Env is what a workflow run says about the repository and the API.
 type Env struct {
 	APIURL      string `env:"GITHUB_API_URL" envDefault:"https://api.github.com"`
+	GraphQLURL  string `env:"GITHUB_GRAPHQL_URL"`
 	Repo        string `env:"GITHUB_REPOSITORY"`
 	GHToken     string `env:"GH_TOKEN"`
 	GitHubToken string `env:"GITHUB_TOKEN"`
@@ -58,7 +62,7 @@ func FromEnv(root string) (*Client, error) {
 
 // FromValues builds a client from what the environment says.
 func FromValues(root string, e Env) (*Client, error) {
-	c := &Client{BaseURL: cmp.Or(e.APIURL, DefaultBaseURL), Token: cmp.Or(e.GHToken, e.GitHubToken), Repo: e.Repo}
+	c := &Client{BaseURL: cmp.Or(e.APIURL, DefaultBaseURL), GraphQL: e.GraphQLURL, Token: cmp.Or(e.GHToken, e.GitHubToken), Repo: e.Repo}
 	if c.Repo == "" {
 		out, err := exec.Command("git", "-C", root, "remote", "get-url", "origin").Output()
 		if err != nil {
@@ -112,7 +116,27 @@ func (c *Client) UpdateLabel(name string, l Label) error {
 	return c.do("PATCH", fmt.Sprintf("/repos/%s/labels/%s", c.Repo, url.PathEscape(name)), body, nil)
 }
 
+// StatusError is a response that is not a success.
+type StatusError struct {
+	Method, URL string
+	Code        int
+	Status      string
+	Body        string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s %s: %s: %s", e.Method, e.URL, e.Status, e.Body)
+}
+
 func (c *Client) do(method, path string, in, out any) error {
+	err := c.send(method, strings.TrimSuffix(c.BaseURL, "/")+path, in, out)
+	if s, ok := err.(*StatusError); ok {
+		s.URL = path
+	}
+	return err
+}
+
+func (c *Client) send(method, u string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		data, err := json.Marshal(in)
@@ -121,7 +145,7 @@ func (c *Client) do(method, path string, in, out any) error {
 		}
 		body = bytes.NewReader(data)
 	}
-	req, err := http.NewRequest(method, strings.TrimSuffix(c.BaseURL, "/")+path, body)
+	req, err := http.NewRequest(method, u, body)
 	if err != nil {
 		return err
 	}
@@ -147,7 +171,7 @@ func (c *Client) do(method, path string, in, out any) error {
 		return err
 	}
 	if res.StatusCode/100 != 2 {
-		return fmt.Errorf("%s %s: %s: %s", method, path, res.Status, strings.TrimSpace(string(data)))
+		return &StatusError{Method: method, URL: u, Code: res.StatusCode, Status: res.Status, Body: strings.TrimSpace(string(data))}
 	}
 	if out == nil {
 		return nil
