@@ -1,5 +1,4 @@
-# An accepted feature ranks with the bugs.
-name: Accepted features
+name: Feature requests
 on:
   issues:
     types: [labeled]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # An accepted feature ranks with the bugs.
   accept:
-    name: Accepted
+    name: When a feature is accepted, ready it
     if: github.event.label.name == 'accepted' && contains(github.event.issue.labels.*.name, 'feature')
     runs-on: ubuntu-latest
     steps:

@@ -1,5 +1,4 @@
-# 対応できない Issue を溜めない。
-name: 無応答 Issue のクローズ
+name: 整理
 on:
   schedule:
     - cron: "0 0 * * 1-5"
@@ -9,8 +8,9 @@ permissions:
   contents: read
 
 jobs:
+  # 対応できない Issue を溜めない。
   close:
-    name: 2週間無応答
+    name: 平日ごとに、needs-info のまま2週間無応答の Issue をクローズする
     runs-on: ubuntu-latest
     steps:
       - id: app-token

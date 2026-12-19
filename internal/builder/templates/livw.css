@@ -88,12 +88,13 @@ code.call { color: var(--muted); }
 .edge.unknown { stroke-dasharray: 2 4; }
 #map.hover .edge:not(.on) { opacity: .18; }
 #map.hover .node:not(.on) { opacity: .4; }
-#map.hover .canvas > .guard:not(.on) { opacity: .3; }
-.guard { font-size: 11px; line-height: 16px; white-space: nowrap; color: var(--muted); }
-.canvas > .guard { position: absolute; padding: 0 4px; background: #fff; }
-.node .part { display: block; margin-top: 6px; font-weight: 500; }
-.node .part .guard { font-weight: 400; white-space: normal; }
-.guard.whole { max-width: 300px; white-space: normal; }
+.guard { font-size: 11px; line-height: 16px; color: var(--muted); }
+.node .part { display: block; margin-top: 6px; padding-left: 7px; border-left: 3px solid var(--part); }
+.node .part > .label { display: block; font-size: 10px; line-height: 14px; font-weight: 600; letter-spacing: .02em; color: var(--part); }
+.part.when { --part: #0f766e; }
+.part.if { --part: #b45309; }
+.part.then { --part: #4338ca; }
+.part .act:first-of-type { margin-top: 2px; padding-top: 0; border-top: 0; }
 .node.job.whole { width: 320px; }
 .act { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); }
 .act p { margin-top: 4px; white-space: pre-line; }

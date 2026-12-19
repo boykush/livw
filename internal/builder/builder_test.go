@@ -31,7 +31,7 @@ func example(t *testing.T, lang string) *graph.Graph {
 
 func node(t *testing.T, g *graph.Graph, key string) *graph.Node {
 	t.Helper()
-	i := slices.IndexFunc(g.Nodes, func(n *graph.Node) bool { return n.Flow.Key == key })
+	i := slices.IndexFunc(g.Nodes, func(n *graph.Node) bool { return n.Key == key })
 	if i < 0 {
 		t.Fatalf("no %s", key)
 	}
@@ -42,19 +42,19 @@ func node(t *testing.T, g *graph.Graph, key string) *graph.Node {
 func TestExamplesMatch(t *testing.T) {
 	en, ja := example(t, "en"), example(t, "ja")
 	if len(en.Nodes) != len(ja.Nodes) {
-		t.Fatalf("%d and %d workflows", len(en.Nodes), len(ja.Nodes))
+		t.Fatalf("%d and %d rules", len(en.Nodes), len(ja.Nodes))
 	}
 	for i, n := range en.Nodes {
 		m := ja.Nodes[i]
-		if n.Flow.Key != m.Flow.Key || !reflect.DeepEqual(n.In, m.In) || !reflect.DeepEqual(n.From, m.From) || !reflect.DeepEqual(n.Out, m.Out) {
-			t.Errorf("%s differs", n.Flow.Key)
+		if n.Key != m.Key || !reflect.DeepEqual(n.In, m.In) || !reflect.DeepEqual(n.From, m.From) || !reflect.DeepEqual(n.Out, m.Out) {
+			t.Errorf("%s differs", n.Key)
 		}
 	}
 }
 
 func TestLifecycleOfOneKind(t *testing.T) {
 	g := example(t, "en")
-	ask, decide := node(t, g, "check-bug-reports"), node(t, g, "decide-on-features")
+	ask, decide := node(t, g, "check-bug-reports.ask"), node(t, g, "decide-on-features.ask")
 	if !slices.Contains(ask.Kinds, "label:bug") || slices.Contains(ask.Kinds, "label:feature") {
 		t.Errorf("bug rule applies to %v", ask.Kinds)
 	}
@@ -68,21 +68,21 @@ func TestLifecycleOfOneKind(t *testing.T) {
 
 func TestEventsConnectWorkflows(t *testing.T) {
 	g := example(t, "en")
-	triage := node(t, g, "triage-new-issues")
+	triage := node(t, g, "triage-new-issues.triage")
 	var next []string
 	for _, l := range g.Next(triage.Out[0]) {
-		next = append(next, l.Node.Flow.Key+" "+string(l.Starts))
+		next = append(next, l.Node.Key+" "+string(l.Starts))
 	}
-	if want := []string{"check-bug-reports yes", "decide-on-features yes"}; !slices.Equal(next, want) {
+	if want := []string{"check-bug-reports.ask yes", "check-bug-reports.accept yes", "decide-on-features.ask yes"}; !slices.Equal(next, want) {
 		t.Errorf("got %v, want %v", next, want)
 	}
 	// GITHUB_TOKEN raises the event, and no workflow starts on it.
-	for _, l := range g.Next(node(t, g, "document-features").Out[0]) {
+	for _, l := range g.Next(node(t, g, "document-features.document").Out[0]) {
 		if l.Starts != graph.StartsNo {
-			t.Errorf("%s starts: %s", l.Node.Flow.Key, l.Starts)
+			t.Errorf("%s starts: %s", l.Node.Key, l.Starts)
 		}
 	}
-	if from := node(t, g, "resume-on-reply").From; len(from) != 1 || from[0].Arg != "needs-info" {
+	if from := node(t, g, "resume-on-reply.resume").From; len(from) != 1 || from[0].Arg != "needs-info" {
 		t.Errorf("picks up from %v", from)
 	}
 }
@@ -91,14 +91,14 @@ func TestWorkflowsInTheOrderAnIssueMeetsThem(t *testing.T) {
 	g := example(t, "en")
 	var got []string
 	for _, n := range g.InOrder() {
-		got = append(got, n.Flow.Key)
+		got = append(got, n.Key)
 	}
-	if len(got) != len(g.Nodes) || got[0] != "triage-new-issues" || got[1] != "check-bug-reports" {
+	if len(got) != len(g.Nodes) || got[0] != "triage-new-issues.triage" || got[1] != "check-bug-reports.ask" {
 		t.Errorf("got %v", got)
 	}
 }
 
-func TestPictureOfOneWorkflow(t *testing.T) {
+func TestPictureOfOneRule(t *testing.T) {
 	g := example(t, "en")
 	r := &renderer{cfg: config.Config{Lang: "en"}, graph: g}
 	lines := func(key string) []string {
@@ -110,23 +110,20 @@ func TestPictureOfOneWorkflow(t *testing.T) {
 		return out
 	}
 	for key, want := range map[string][]string{
-		"document-features": {
-			"before close-silent-issues > state issues.closed yes",
+		"document-features.document": {
+			"before close-silent-issues.close > state issues.closed yes",
 			"job document > state issues.opened yes",
 			"state issues.closed > job document yes",
-			"state issues.opened > next triage-new-issues no",
+			"state issues.opened > next triage-new-issues.triage no",
 		},
-		// Each branch leads only to where that branch leaves the issue.
-		"check-bug-reports": {
-			"before triage-new-issues > state issues.labeled:triage yes",
-			"job accept > state issues.labeled:ready yes",
+		// A rule leads only to where it leaves the issue, not where its sibling does.
+		"check-bug-reports.ask": {
+			"before triage-new-issues.triage > state issues.labeled:triage yes",
 			"job ask > state issue_comment.created yes",
 			"job ask > state issues.labeled:needs-info yes",
-			"state issue_comment.created > next resume-on-reply no",
-			"state issues.labeled:needs-info > next close-silent-issues from",
-			"state issues.labeled:needs-info > next resume-on-reply from",
-			"state issues.labeled:ready > next start-work from",
-			"state issues.labeled:triage > job accept yes",
+			"state issue_comment.created > next resume-on-reply.resume no",
+			"state issues.labeled:needs-info > next close-silent-issues.close from",
+			"state issues.labeled:needs-info > next resume-on-reply.resume from",
 			"state issues.labeled:triage > job ask yes",
 		},
 	} {
@@ -147,9 +144,9 @@ func TestFacetsAreClosedSets(t *testing.T) {
 	if want := []string{"trigger"}; !slices.Equal(names, want) {
 		t.Errorf("offers %v, want %v", names, want)
 	}
-	v := values[node(t, r.graph, "decide-on-features")]
+	v := values[node(t, r.graph, "decide-on-features.ask")]
 	if want := []string{"issues.labeled"}; !slices.Equal(v["trigger"], want) || len(v) != 1 {
-		t.Errorf("a workflow that starts on a label matches %v", v)
+		t.Errorf("a rule that starts on a label matches %v", v)
 	}
 }
 
@@ -164,27 +161,27 @@ func TestBuild(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const src = "name: </script><b>x\non: issues\njobs:\n  a:\n    steps:\n      - run: |\n          # livw: Seen first.\n          gh issue pin 1\n"
+	const src = "name: </script><b>x\non: issues\njobs:\n  a:\n    name: </script><b>y\n    steps:\n      - run: |\n          # livw: Seen first.\n          gh issue pin 1\n"
 	write(src)
 	b := &Builder{Root: root, OutDir: out}
 	if err := b.Build(); err != nil {
 		t.Fatal(err)
 	}
-	for _, page := range []string{"index.html", "map.html", "rule/a.html"} {
+	for _, page := range []string{"index.html", "map.html", "rule/a.a.html"} {
 		html, err := os.ReadFile(filepath.Join(out, page))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if strings.Contains(string(html), "</script><b>") {
-			t.Errorf("%s carries a workflow's name as markup", page)
+			t.Errorf("%s carries a name as markup", page)
 		}
 	}
 	// The picture is all a rule's page has, so what a call is for is in it.
-	if html, _ := os.ReadFile(filepath.Join(out, "rule/a.html")); !strings.Contains(string(html), `"purpose":"Seen first."`) {
-		t.Error("rule/a.html does not say what the call is for")
+	if html, _ := os.ReadFile(filepath.Join(out, "rule/a.a.html")); !strings.Contains(string(html), `"purpose":"Seen first."`) {
+		t.Error("rule/a.a.html does not say what the call is for")
 	}
 	write(strings.Replace(src, "livw: Seen", "livw[pin it]: Seen", 1))
-	if err := b.Build(); err == nil || !strings.Contains(err.Error(), "a.yml:7") {
+	if err := b.Build(); err == nil || !strings.Contains(err.Error(), "a.yml:8") {
 		t.Errorf("an unreadable annotation built: %v", err)
 	}
 }
@@ -251,7 +248,7 @@ func TestScheduleInWords(t *testing.T) {
 		if err := (&Builder{Root: root, OutDir: out}).Build(); err != nil {
 			t.Fatal(err)
 		}
-		html, err := os.ReadFile(filepath.Join(out, "rule", "a.html"))
+		html, err := os.ReadFile(filepath.Join(out, "rule", "a.a.html"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -272,30 +269,75 @@ func TestScheduleInWords(t *testing.T) {
 	}
 }
 
-// A job's guard names what it tests and the lifecycle shows nowhere else: not
-// the event that starts it, nor a label that is a state with a line of its own.
-func TestGuardsNameWhatAJobTests(t *testing.T) {
+// A rule is a job: its triggers are its workflow's as on: writes them, and its
+// guard names all that its own `if:` tests.
+func TestARuleIsAJob(t *testing.T) {
 	g := example(t, "en")
-	r := &renderer{cfg: config.Config{Lang: "en", Kinds: config.Kinds{Labels: []string{"bug", "feature", "docs"}}}, graph: g}
-	guards := func(key string) []string {
-		var out []string
-		for _, j := range r.card(node(t, g, key)).Jobs {
-			out = append(out, j.Name+" ["+j.Guard+"]")
-		}
-		return out
-	}
-	for key, want := range map[string][]string{
-		"triage-new-issues": {"Queue for triage []"},
-		// A condition is a job's, so each branch keeps its own.
-		"check-bug-reports": {"No steps [Label, Body]", "Steps given [Label, Body]"},
-		// needs-info is a state the lifecycle draws, so only the rest is named.
-		"resume-on-reply": {"Reporter replied [Pull request, Commenter, Author]"},
+	r := &renderer{cfg: config.Config{Lang: "en"}, graph: g}
+	for key, want := range map[string]string{
+		"triage-new-issues.triage": "Opened / Reopened | ",
+		"check-bug-reports.ask":    "Labeled | Trigger label, Label, Body",
+		"check-bug-reports.accept": "Labeled | Trigger label, Label, Body",
+		"resume-on-reply.resume":   "Commented | Pull request, Label, Commenter, Author",
 	} {
-		if got := guards(key); !slices.Equal(got, want) {
-			t.Errorf("%s:\n%s", key, strings.Join(got, "\n"))
+		c := r.card(node(t, g, key))
+		if got := strings.Join(c.Starts, " / ") + " | " + c.Guard; got != want {
+			t.Errorf("%s: %s", key, got)
 		}
 	}
 	if got := r.guard("format('{0}', github.actor) == 'x'"); got != "…" {
 		t.Errorf("a test with no words is %q", got)
+	}
+}
+
+// A job that needs another starts when that one is done: the line comes from
+// it, not from the workflow's triggers.
+func TestNeedsLinkRules(t *testing.T) {
+	const src = `name: Pair
+on:
+  issues:
+    types: [opened]
+jobs:
+  first:
+    name: When opened, mark it
+    steps:
+      - run: |
+          # livw: Seen.
+          gh issue edit "$N" --add-label seen
+  second:
+    name: Once marked, pin it
+    needs: first
+    steps:
+      - run: |
+          # livw: Kept on top.
+          gh issue pin "$N"
+`
+	w, problems := workflow.Parse("pair.yml", []byte(src))
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	g := graph.Build([]*workflow.Workflow{w}, config.Kinds{})
+	r := &renderer{cfg: config.Config{Lang: "en"}, graph: g}
+	first, second := node(t, g, "pair.first"), node(t, g, "pair.second")
+	if len(second.After) != 1 || second.After[0] != first || len(g.Then(first)) != 1 {
+		t.Fatalf("second waits for %v", second.After)
+	}
+	for _, l := range g.Next(graph.Emit{Port: graph.Port{Event: "issues.opened"}, Starts: graph.StartsYes}) {
+		if l.Node == second {
+			t.Error("an event starts the rule that waits")
+		}
+	}
+	if c := r.card(second); !slices.Equal(c.After, []string{"pair.first"}) {
+		t.Errorf("the card waits for %v", c.After)
+	}
+	var lines []string
+	for _, l := range r.picture(second).Lines {
+		lines = append(lines, l.From+" > "+l.To)
+	}
+	if want := []string{"before pair.first > job second"}; !slices.Equal(lines, want) {
+		t.Errorf("lines %v", lines)
+	}
+	if order := g.InOrder(); len(order) != 2 || order[1] != second {
+		t.Errorf("order %v", order)
 	}
 }

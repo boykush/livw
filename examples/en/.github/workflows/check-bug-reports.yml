@@ -1,5 +1,4 @@
-# A bug nobody can reproduce goes back to its reporter.
-name: Bug reproduction check
+name: Bug reports
 on:
   issues:
     types: [labeled]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # A bug nobody can reproduce goes back to its reporter.
   ask:
-    name: No steps
+    name: When a bug is queued for triage without steps to reproduce, ask its reporter
     if: >-
       github.event.label.name == 'triage' &&
       contains(github.event.issue.labels.*.name, 'bug') &&
@@ -40,8 +40,9 @@ jobs:
           # livw: Off the backlog until the reporter replies.
           gh issue edit "$NUMBER" --add-label needs-info --remove-label triage
 
+  # A bug anyone can reproduce is ready to be taken.
   accept:
-    name: Steps given
+    name: When a bug is queued for triage with steps to reproduce, ready it
     if: >-
       github.event.label.name == 'triage' &&
       contains(github.event.issue.labels.*.name, 'bug') &&

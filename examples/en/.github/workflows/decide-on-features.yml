@@ -1,5 +1,4 @@
-# No feature is built before it is accepted.
-name: Feature decision
+name: Feature requests
 on:
   issues:
     types: [labeled]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # No feature is built before it is accepted.
   ask:
-    name: Queue for a decision
+    name: When a feature is queued for triage, queue it for a decision
     if: github.event.label.name == 'triage' && contains(github.event.issue.labels.*.name, 'feature')
     runs-on: ubuntu-latest
     steps:

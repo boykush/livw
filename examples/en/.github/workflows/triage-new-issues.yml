@@ -1,5 +1,4 @@
-# Nothing starts unread.
-name: Issue triage
+name: Triage
 on:
   issues:
     types: [opened, reopened]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # Nothing starts unread.
   triage:
-    name: Queue for triage
+    name: When an issue is opened or reopened, queue it for triage
     runs-on: ubuntu-latest
     steps:
       - id: app-token

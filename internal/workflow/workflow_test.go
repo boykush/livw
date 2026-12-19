@@ -247,3 +247,15 @@ jobs:
 		t.Errorf("read\n%s", strings.Join(got, "\n"))
 	}
 }
+
+// A rule's purpose is the comment above its job.
+func TestJobPurpose(t *testing.T) {
+	src := "# The file's context.\nname: Group\non: issues\njobs:\n  # Seen by someone.\n  # Background goes here.\n  a:\n    steps: []\n  b:\n    steps: []\n"
+	w, problems := Parse("w.yml", []byte(src))
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	if w.Jobs[0].Purpose != "Seen by someone. Background goes here." || w.Jobs[1].Purpose != "" {
+		t.Errorf("purposes %q, %q", w.Jobs[0].Purpose, w.Jobs[1].Purpose)
+	}
+}

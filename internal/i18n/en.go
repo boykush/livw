@@ -2,7 +2,7 @@ package i18n
 
 var en = map[string]string{
 	"lang.code":      "en",
-	"nav.workflows":  "Workflows",
+	"nav.workflows":  "Rules",
 	"nav.lifecycle":  "Lifecycle",
 	"filter.search":  "Search",
 	"filter.kind":    "Kind",
@@ -28,6 +28,9 @@ var en = map[string]string{
 	"map.fit":        "Fit",
 	"map.full":       "Actual size",
 	"map.guard":      "What is tested",
+	"part.when":      "When",
+	"part.if":        "If",
+	"part.then":      "Then",
 	"list.sep":       ", ",
 	"rule.map":       "Open in lifecycle",
 	"rule.unsaid":    "No purpose",

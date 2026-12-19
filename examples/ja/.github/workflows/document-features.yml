@@ -1,5 +1,4 @@
-# ドキュメントの公開までを機能の完了とする。
-name: ドキュメント Issue の起票
+name: 機能要望
 on:
   issues:
     types: [closed]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # ドキュメントの公開までを機能の完了とする。
   document:
-    name: 起票
+    name: 機能要望が完了でクローズされたら、ドキュメントの Issue を起票する
     if: contains(github.event.issue.labels.*.name, 'feature') && github.event.issue.state_reason == 'completed'
     runs-on: ubuntu-latest
     permissions:

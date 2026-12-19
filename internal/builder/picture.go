@@ -13,8 +13,8 @@ import (
 	"github.com/boykush/livw/internal/workflow"
 )
 
-// box is one shape in a picture: a state an issue is in, a job of the workflow
-// the page is about, or a workflow next to it.
+// box is one shape in a picture: a state an issue is in, the rule the page is
+// about, or a rule next to it.
 type box struct {
 	ID    string `json:"id"`
 	Type  string `json:"type"`
@@ -27,16 +27,17 @@ type box struct {
 	Href   string       `json:"href,omitempty"`
 	Does   []doing      `json:"does,omitempty"`
 	People bool         `json:"people,omitempty"`
-	// Acts are a job's calls written out, where the picture is the whole page.
-	Acts []act `json:"acts,omitempty"`
+	// When is what starts the rule, Test what it tests, and Acts its calls,
+	// written out where the picture is the whole page.
+	When []string   `json:"when,omitempty"`
+	Test *condition `json:"test,omitempty"`
+	Acts []act      `json:"acts,omitempty"`
 }
 
 type line struct {
 	From string `json:"from"`
 	To   string `json:"to"`
 	How  string `json:"how"`
-	// Test is what the job a line leads to tests before it runs.
-	Test *condition `json:"test,omitempty"`
 }
 
 type picture struct {
@@ -66,66 +67,53 @@ func (p *picture) line(from, to *box, how string) {
 	p.Lines = append(p.Lines, line{From: from.ID, To: to.ID, How: how})
 }
 
-// picture draws one workflow from what starts it to what it leaves behind, with
-// the workflows one step away at either side.
+// picture draws one rule from what starts it to what it leaves behind, with the
+// rules one step away at either side.
 func (r *renderer) picture(n *graph.Node) picture {
 	p := picture{}
-	jobs := map[string]*box{}
-	for _, j := range n.Flow.Jobs {
-		b := box{ID: "job " + j.ID, Type: "job", Title: j.Name}
-		for _, s := range j.Steps {
-			for _, a := range s.Actions {
-				for _, d := range r.does(a) {
-					if !slices.Contains(b.Does, d) {
-						b.Does = append(b.Does, d)
-					}
+	b := box{ID: "job " + n.Job.ID, Type: "job", Title: n.Job.Name}
+	for _, s := range n.Job.Steps {
+		for _, a := range s.Actions {
+			for _, d := range r.does(a) {
+				if !slices.Contains(b.Does, d) {
+					b.Does = append(b.Does, d)
 				}
 			}
 		}
-		if len(b.Does) > 0 {
-			jobs[j.ID] = p.box(b)
+	}
+	job := p.box(b)
+	for _, up := range n.After {
+		p.line(p.box(neighbour("before ", up)), job, "yes")
+	}
+	if len(n.After) == 0 {
+		for _, in := range n.In {
+			p.line(r.before(&p, n, in), job, "yes")
 		}
 	}
-	for _, j := range n.Flow.Jobs {
-		job := jobs[j.ID]
-		if job == nil {
+	for _, from := range n.From {
+		p.line(r.before(&p, n, from), job, "from")
+	}
+	for _, e := range n.Out {
+		next, waiting := r.graph.Next(e), r.graph.Waiting(e)
+		if !e.State && len(next) == 0 {
 			continue
 		}
-		part := r.graph.Job(n, j)
-		after := false
-		for _, need := range j.Needs {
-			if up := jobs[need]; up != nil {
-				p.line(up, job, "yes")
-				after = true
-			}
+		s := p.box(r.state(e.Port))
+		p.line(job, s, "yes")
+		for _, l := range next {
+			p.line(s, p.box(neighbour("next ", l.Node)), string(e.Starts))
 		}
-		if !after {
-			for _, in := range part.In {
-				p.line(r.before(&p, n, in), job, "yes")
-			}
+		for _, l := range waiting {
+			p.line(s, p.box(neighbour("next ", l.Node)), "from")
 		}
-		for _, from := range part.From {
-			p.line(r.before(&p, n, from), job, "from")
-		}
-		for _, e := range part.Out {
-			next, waiting := r.graph.Next(e), r.graph.Waiting(e)
-			if !e.State && len(next) == 0 {
-				continue
-			}
-			s := p.box(r.state(e.Port))
-			p.line(job, s, "yes")
-			for _, l := range next {
-				p.line(s, p.box(neighbour("next ", l.Node)), string(e.Starts))
-			}
-			for _, l := range waiting {
-				p.line(s, p.box(neighbour("next ", l.Node)), "from")
-			}
-		}
+	}
+	for _, m := range r.graph.Then(n) {
+		p.line(job, p.box(neighbour("next ", m)), "yes")
 	}
 	return p
 }
 
-// before draws a state the workflow works on, and who puts an issue there.
+// before draws a state the rule works on, and who puts an issue there.
 func (r *renderer) before(p *picture, n *graph.Node, port graph.Port) *box {
 	b := r.state(port)
 	if port.Event == "schedule" {
@@ -175,7 +163,7 @@ func (r *renderer) state(port graph.Port) box {
 }
 
 func neighbour(side string, n *graph.Node) box {
-	return box{ID: side + n.Flow.Key, Type: "near", Title: n.Flow.Name, Href: n.Flow.Key + ".html"}
+	return box{ID: side + n.Key, Type: "near", Title: n.Job.Name, Href: n.Key + ".html"}
 }
 
 // script marks data up for a script element. json.Marshal escapes < and >, so

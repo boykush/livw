@@ -24,7 +24,7 @@ func (f *facet) count(value, text string) {
 	f.Options = append(f.Options, option{value, text, 1})
 }
 
-// facets gives what to narrow by, and the values of each workflow in it: the
+// facets gives what to narrow by, and the values of each rule in it: the
 // events it starts on.
 func (r *renderer) facets() ([]facet, map[*graph.Node]map[string][]string) {
 	lang := r.cfg.Lang

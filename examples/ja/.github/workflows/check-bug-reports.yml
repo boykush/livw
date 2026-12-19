@@ -1,5 +1,4 @@
-# 再現できないバグは報告者に戻す。
-name: バグ報告の再現確認
+name: バグ報告
 on:
   issues:
     types: [labeled]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # 再現できないバグは報告者に戻す。
   ask:
-    name: 再現手順なし
+    name: triage が付いたバグに再現手順がなければ、報告者に聞く
     if: >-
       github.event.label.name == 'triage' &&
       contains(github.event.issue.labels.*.name, 'bug') &&
@@ -40,8 +40,9 @@ jobs:
           # livw: 返信まで着手対象から外す。
           gh issue edit "$NUMBER" --add-label needs-info --remove-label triage
 
+  # 再現できるバグは、そのまま着手できる状態にする。
   accept:
-    name: 再現手順あり
+    name: triage が付いたバグに再現手順があれば、着手待ちにする
     if: >-
       github.event.label.name == 'triage' &&
       contains(github.event.issue.labels.*.name, 'bug') &&

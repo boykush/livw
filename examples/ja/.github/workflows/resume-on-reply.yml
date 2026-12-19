@@ -1,5 +1,4 @@
-# 返信に気づくのを人に頼らない。
-name: 返信による再開
+name: 返信
 on:
   issue_comment:
     types: [created]
@@ -8,8 +7,9 @@ permissions:
   contents: read
 
 jobs:
+  # 返信に気づくのを人に頼らない。
   resume:
-    name: 報告者の返信
+    name: needs-info の Issue に作成者が返信したら、再開する
     if: >-
       !github.event.issue.pull_request &&
       contains(github.event.issue.labels.*.name, 'needs-info') &&
