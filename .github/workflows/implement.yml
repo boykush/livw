@@ -1,0 +1,53 @@
+# livw: enabled
+name: 実装担当
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  # 起票しただけでは動かない。中身が整ってから owner がラベルで頼む。
+  implement:
+    name: owner が implementer/claude を付けたら、Claude が実装する
+    # The Claude Code token is readable from any workflow here, and Claude can push:
+    # only the owner's label hands an issue over, never anyone else's.
+    if: >-
+      github.event.sender.login == github.repository_owner &&
+      github.event.label.name == 'implementer/claude'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: implement-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read # checkout
+      id-token: write # the Claude Code token and the Claude GitHub App's token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The same tools as CI, so Claude runs the checks its pull request will meet.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+
+      - name: Fetch the Claude Code token
+        id: claude-token
+        uses: boykush/workflows/.github/actions/claude-code-token@0e5aa6398d01faefeca7a74736c4facc68bf90c2 # v1.3.0
+
+      # No prompt: the label hands over the issue itself as the request, and the
+      # action cuts the only branch Claude can push to. No github_token either, so
+      # the pull request is claude[bot]'s for the owner to approve.
+      # livw[gh issue comment]: 実装の進み具合を返す。
+      - name: Implement
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        with:
+          claude_code_oauth_token: ${{ steps.claude-token.outputs.token }}
+          label_trigger: implementer/claude
+          # Opus by its alias, so a change in Claude Code's default does not swap the
+          # model. The appended lines say how a change is finished here.
+          claude_args: >-
+            --model opus
+            --allowedTools "Bash(gh pr create:*),Bash(gh issue view:*),Bash(mise run:*),Bash(go:*),Bash(gofmt:*)"
+            --append-system-prompt "Implement the issue. If the issue does not say enough to build from, ask what is missing in your comment and stop. Otherwise run `mise run check`, and `go run . check` in the root and with `-C examples/en` and `-C examples/ja`, fix what they report, then commit, push, and open the pull request with `gh pr create` against the default branch, its body ending with `Closes #<the issue's number>`."
