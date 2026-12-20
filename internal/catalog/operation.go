@@ -74,17 +74,13 @@ var repoVar = regexp.MustCompile(`\$\{\{\s*github\.repository\s*\}\}|\$\{?GITHUB
 
 var mutationCall = regexp.MustCompile(`(\w+)\s*\(`)
 
-// ParseQuery reads the GraphQL mutations about issues that a query makes, in
-// the order it names them. They are given node ids, which say nothing to a
-// reader, so no effect carries an argument.
-func ParseQuery(query string) []Operation {
-	var out []Operation
+// Mutations finds the GraphQL mutations about issues that a query names. The
+// query itself is not read, so a script calling one has to say what it does.
+func Mutations(query string) []string {
+	var out []string
 	for _, word := range mutationCall.FindAllStringSubmatch(query, -1) {
-		if slices.ContainsFunc(out, func(op Operation) bool { return op.Name == word[1] }) {
-			continue
-		}
-		if op, err := parseMutation(word[1], nil); err == nil {
-			out = append(out, op)
+		if _, ok := mutations[word[1]]; ok && !slices.Contains(out, word[1]) {
+			out = append(out, word[1])
 		}
 	}
 	return out
@@ -471,6 +467,12 @@ var mutations = map[string]mutation{
 	"addProjectV2ItemById":          {Project, "project"},
 	"updateProjectV2ItemFieldValue": {Project, "project"},
 	"createLinkedBranch":            {Branch, ""},
+}
+
+// ProjectMutation says whether a mutation changes an issue's place on a
+// Project, which gh project does by name without GraphQL.
+func ProjectMutation(name string) bool {
+	return mutations[name].kind == Project
 }
 
 func parseMutation(name string, args []string) (Operation, error) {
