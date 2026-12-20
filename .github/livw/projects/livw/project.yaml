@@ -7,10 +7,11 @@ number: 1
 fields:
   Status:
     options:
-      - name: Todo
+      - name: Backlog
       - name: Implementing
         description: This is being implemented
       - name: Merged
       - name: Staging
       - name: Verified
       - name: Done
+    remove: [Todo] # Backlog takes its place
