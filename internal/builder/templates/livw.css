@@ -129,13 +129,6 @@ a.node:hover { border-color: var(--link); color: var(--link); }
 .under .go { display: flex; margin-left: auto; gap: 4px 20px; padding: 8px 0; }
 
 /* The switch between the rules and the Status of each Project. */
-.views { display: inline-flex; border: 1px solid #c5c9d3; border-radius: 6px; overflow: hidden; }
-.views button { min-height: 34px; padding: 0 14px; font-size: 13px; color: var(--muted); background: #fff; }
-.views button + button { border-left: 1px solid #c5c9d3; }
-.views button:hover { color: var(--text); }
-.views button[aria-pressed="true"] { color: var(--text); font-weight: 600; background: #eceefc; }
-.lifecycle.states #filters > :not(.views), .lifecycle.states #map-section, .lifecycle.states #none { display: none !important; }
-
 /* A state machine is a grid: the frame of the Project around its states, and
    each transition an arrow into the state it sets, from its source. */
 .machine { overflow-x: auto; }
@@ -180,3 +173,32 @@ a.node:hover { border-color: var(--link); color: var(--link); }
   #chosen button { min-height: 36px; }
   .sm { grid-template-columns: 14px minmax(96px, 120px) 14px 20px auto minmax(160px, 1fr); }
 }
+
+/* A Project's declared transitions, laid out by flow.js. */
+.flow { max-width: none; }
+.flow-scroll { overflow-x: auto; }
+.flow-map { position: relative; }
+.flow-map svg { display: block; overflow: visible; }
+.flow-state rect { fill: var(--fill); stroke: var(--line); stroke-width: 1.5; }
+.flow-state.undeclared rect { stroke-dasharray: 5 4; }
+.flow-state text { fill: var(--ink); font-size: 13px; font-weight: 600; }
+.flow-line { fill: none; stroke-width: 1.8; }
+.flow-line.ruled { stroke: #3a45c4; }
+.flow-line.manual { stroke: #a46a12; stroke-dasharray: 6 5; }
+.flow-head.ruled, .flow-join.ruled { fill: #3a45c4; }
+.flow-head.manual, .flow-join.manual { fill: #a46a12; }
+.flow-start { fill: var(--text); }
+.flow-cards { position: absolute; display: flex; flex-direction: column; gap: 4px; }
+.flow-cards a { display: block; padding: 5px 8px; font-size: 12px; line-height: 16px; border-radius: 8px; color: var(--text); background: #e9f5ef; border: 1px solid #a9d7bf; text-decoration: none; }
+.flow-cards b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 500; }
+.flow-cards a.manual { background: #fbf1dc; border-color: #e2c48a; }
+.flow-cards a:hover { border-color: var(--link); }
+.flow-cards i { display: block; font-style: normal; font-size: 11px; color: var(--muted); }
+.flow-apart { margin: 4px 0 12px; font-size: 13px; color: var(--muted); }
+.flow-apart .sm-source { margin-left: 4px; }
+.flow-edges { align-items: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 8px 24px; margin: 8px 0 16px; padding: 0; list-style: none; }
+.flow-edges li { padding: 8px 12px; border: 1px solid var(--rule); border-radius: 10px; scroll-margin-top: 16px; }
+.flow-edges li:target { border-color: var(--link); box-shadow: 0 0 0 1px var(--link); }
+.flow-edges b { font-size: 13px; }
+.flow-edges .sm-label { padding: 4px 0 0; }
+.legend .edge.manual { stroke: #a46a12; stroke-dasharray: 5 4; }

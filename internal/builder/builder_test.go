@@ -1,6 +1,7 @@
 package builder
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -621,5 +622,208 @@ func TestPushToTheDefaultBranchReadsAsAMerge(t *testing.T) {
 	}
 	if err := (&Builder{Root: root, OutDir: out}).Build(); err == nil || !strings.Contains(err.Error(), "default-branch") {
 		t.Errorf("an empty default branch built: %v", err)
+	}
+}
+
+// Where a Project declares from, its Status is the declared transitions, each
+// with the rules on it: a rule goes where the lifecycle says it comes from,
+// else on every transition into its Status. An option in no transition stays
+// apart, and transitions into one Status that the same rules move join.
+func TestDeclaredTransitions(t *testing.T) {
+	for lang, want := range map[string][]string{
+		"en": {
+			"> Triage: rule/triage-new-issues.triage.html",
+			"Triage > Needs info: rule/check-bug-reports.ask.html",
+			"Triage > Todo: rule/check-bug-reports.accept.html rule/resume-on-reply.resume.html",
+			"Needs info > Todo: rule/resume-on-reply.resume.html",
+			"Todo > In progress: rule/start-work.start.html",
+			"In progress > Done: rule/document-features.document.html",
+			"apart: In review",
+		},
+		"ja": {
+			"> トリアージ中: rule/triage-new-issues.triage.html",
+			"トリアージ中 > 返信待ち: rule/check-bug-reports.ask.html",
+			"トリアージ中 > 未着手: rule/check-bug-reports.accept.html rule/resume-on-reply.resume.html",
+			"返信待ち > 未着手: rule/resume-on-reply.resume.html",
+			"未着手 > 作業中: rule/start-work.start.html",
+			"作業中 > レビュー中:",
+			"レビュー中 > 完了: rule/document-features.document.html",
+			"apart:",
+		},
+	} {
+		d, _, err := declare.Load(filepath.Join("..", "..", "examples", lang))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := &renderer{cfg: config.Config{Lang: i18n.Lang(lang)}, graph: example(t, lang), decl: d}
+		var got []string
+		for _, e := range r.machines()[0].Flow.Edges {
+			var hrefs []string
+			for _, t := range e.Rules {
+				hrefs = append(hrefs, t.Href)
+			}
+			got = append(got, strings.TrimSpace(fmt.Sprintf("%s > %s: %s", strings.Join(e.From, "+"), e.To, strings.Join(hrefs, " "))))
+		}
+		got = append(got, strings.TrimSpace("apart: "+strings.Join(r.machines()[0].Flow.Apart, " ")))
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", lang, got, want)
+		}
+	}
+}
+
+// The same rules moving an item from two Statuses make one edge from both, a
+// rule setting a Status the Project does not declare enters it from outside,
+// and a Project without from keeps the plain state machine.
+func TestTransitionsJoin(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, workflow.Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := func(name, event, option string) string {
+		return "# livw: enabled\nname: " + name + "\non:\n  issues:\n    types: [" + event + "]\njobs:\n  " + name + ":\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          # livw: Moves it.\n          gh project item-edit 1 --owner o --url \"$U\" --field Status --value " + option + "\n"
+	}
+	for name, s := range map[string]string{"a.yml": src("a", "assigned", "C"), "b.yml": src("b", "closed", "Z")} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flows, problems, err := workflow.Load(root)
+	if err != nil || len(problems) > 0 {
+		t.Fatal(err, problems)
+	}
+	for decl, want := range map[string][]string{
+		"[{name: A}, {name: B, from: [A]}, {name: C, from: [A, B]}]": {"> A", "A > B", "A+B > C: a", "> Z: b"},
+		"[{name: A}, {name: B}, {name: C}]":                          nil,
+	} {
+		p, found := declare.ParseProject("p.yaml", []byte("owner: o\nnumber: 1\nfields:\n  Status:\n    options: "+decl+"\n"))
+		if len(found) > 0 {
+			t.Fatal(found)
+		}
+		p.Name = "p"
+		r := &renderer{cfg: config.Config{Lang: "en"}, graph: graph.Build(flows, config.Kinds{}), decl: &declare.Declarations{Projects: []declare.Project{p}}}
+		m := r.machines()[0]
+		if want == nil {
+			if m.Flow != nil {
+				t.Errorf("%s: a Project without from has a flow", decl)
+			}
+			continue
+		}
+		var got []string
+		for _, e := range m.Flow.Edges {
+			var rules []string
+			for _, t := range e.Rules {
+				rules = append(rules, t.Rule)
+			}
+			line := strings.Join(e.From, "+") + " > " + e.To
+			if len(rules) > 0 {
+				line += ": " + strings.Join(rules, " ")
+			}
+			got = append(got, strings.TrimSpace(line))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", decl, got, want)
+		}
+	}
+}
+
+// A Status page is built where a Project declares one, and the top of every
+// page leads to it; without a declaration there is neither.
+func TestStatusPage(t *testing.T) {
+	root, out := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, workflow.Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const src = "# livw: enabled\nname: a\non:\n  issues:\n    types: [opened]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          # livw: Plans it.\n          gh project item-edit 1 --owner o --url \"$U\" --field Status --value Todo\n"
+	if err := os.WriteFile(filepath.Join(dir, "a.yml"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	build := func() {
+		t.Helper()
+		if err := (&Builder{Root: root, OutDir: out}).Build(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	build()
+	if _, err := os.Stat(filepath.Join(out, "status.html")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a site without a declared Project has a Status page: %v", err)
+	}
+	pd := filepath.Join(root, declare.ProjectsDir, "p")
+	if err := os.MkdirAll(pd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pd, declare.ProjectFile), []byte("owner: o\nnumber: 1\nfields:\n  Status:\n    options: [{name: Todo}, {name: Done, from: [Todo]}]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	build()
+	page, err := os.ReadFile(filepath.Join(out, "status.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{`class="flow-map"`, `"flows":[`, `flow.js`} {
+		if !strings.Contains(string(page), part) {
+			t.Errorf("no %s on the Status page", part)
+		}
+	}
+	for _, name := range []string{"index.html", "map.html", "status.html"} {
+		html, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(html), `href="status.html"`) {
+			t.Errorf("%s does not lead to the Status page", name)
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(root, declare.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	build()
+	if _, err := os.Stat(filepath.Join(out, "status.html")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the Status page stays once its declaration goes: %v", err)
+	}
+}
+
+// A rule that sets a Status from one its from does not name fails livw check;
+// one that sets a Status without from does not, as that part is not declared.
+func TestStrays(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, workflow.Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	set := func(option string) string {
+		return "      - run: |\n          # livw: Moves it.\n          gh project item-edit 1 --owner o --url \"$U\" --field Status --value " + option + "\n"
+	}
+	label := "      - run: |\n          # livw: Hands it on.\n          gh issue edit 1 --add-label x\n"
+	files := map[string]string{
+		"a.yml": "# livw: enabled\nname: a\non:\n  issues:\n    types: [opened]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n" + set("A") + label,
+		"b.yml": "# livw: enabled\nname: b\non:\n  issues:\n    types: [labeled]\njobs:\n  b:\n    runs-on: ubuntu-latest\n    if: github.event.label.name == 'x'\n    steps:\n" + set("C") + set("D"),
+	}
+	for name, src := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flows, problems, err := workflow.Load(root)
+	if err != nil || len(problems) > 0 {
+		t.Fatal(err, problems)
+	}
+	p, found := declare.ParseProject("p.yaml", []byte("owner: o\nnumber: 1\nfields:\n  Status:\n    options:\n      - name: A\n      - name: B\n        from: [A]\n      - name: C\n        from: [B]\n      - name: D\n"))
+	if len(found) > 0 {
+		t.Fatal(found)
+	}
+	p.Name = "p"
+	got, err := Strays(root, flows, &declare.Declarations{Projects: []declare.Project{p}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, g := range got {
+		lines = append(lines, g.String())
+	}
+	want := []string{`p.yaml:9: rule "b" sets Status "C" on an issue that comes from "A", which option "C" does not name in from`}
+	if !slices.Equal(lines, want) {
+		t.Errorf("got %q, want %q", lines, want)
 	}
 }

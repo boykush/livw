@@ -92,7 +92,9 @@ fields:
       - name: Implementing
         color: yellow # gray, blue, green, yellow, orange, red, pink or purple
         description: This is being implemented
+        from: [Todo] # where an item may move to it from; optional
       - name: Done
+        from: [Implementing]
     remove: [Stale] # options to delete; optional
 ```
 
@@ -116,11 +118,17 @@ run: |
 
 A rule that sets it with GraphQL names them in its annotation instead, the Project by its folder: `livw[graphql updateProjectV2ItemFieldValue project=livw field=Status option=Todo]`. Where that step sets `env.STATUS` for its script, the two have to agree.
 
-`livw check` reports an option that is not one the Project declares for that field, and a Project no `project.yaml` declares.
+A Project, a field or an option the declarations do not name is no failure: a team declares its Projects, and the Statuses in them, a part at a time. Where any Project is declared, `livw check` reports a call whose Project, field or option is known only when the workflow runs, as livw reads the Status from them.
 
-### Status as a state machine
+### Status
 
-On the lifecycle page, Status shows each declared Project as a state machine, after UML: a frame for the Project, and its Status options as the states in it, in the declared order. Each rule that sets a Status is a transition into that state, labelled with the rule, its trigger and in brackets what it tests. Where the transition comes from is read from the lifecycle, never from the declared order: up the chain of rules that leads to the rule, the Status the nearest rule before it sets. A rule that sets none is passed through. Where the chain breaks, because nothing a rule does starts the next one, the transition comes from a person or an outside app, as the lifecycle marks it, or from what starts it otherwise, such as a schedule. A state no rule sets carries the person mark. Only the field named Status is drawn.
+Where a Project is declared, the site has a Status page beside the rules and the lifecycle; without one, it has none.
+
+`from` on an option names the options an item may move to it from. It is optional, and a Project may give it to a part of its Status only, adding to it as the team comes to know how its items move: the rules come first, and the declaration follows. `livw apply` never sends it to GitHub. Where any option has `from`, the Status page draws the declared transitions, laid out in two dimensions: the Statuses run left to right in the order an item reaches them and turn back at the end of a row, a transition back to an earlier Status curves round, and an option without `from` that some `from` names is where items enter. On each transition are the rules that move an item along it, as cards: a rule goes on the transitions from the Statuses the lifecycle says an issue reaches it from (below), or, where it says none, on every transition into the Status it sets. Several rules may move one transition, and transitions into one Status that the same rules move join into one. A transition no rule moves is dashed: a person moves it on the Project. An option in no transition is listed apart, until a transition is declared for it, and one a rule sets that the Project does not declare is drawn dashed. Under the picture, each transition lists its rules in full, with what they test.
+
+`livw check` reports a rule that sets a Status on an issue that comes, by the lifecycle, from one its `from` does not name. A Status without `from` is not declared yet, so no rule setting it is reported.
+
+Without `from`, the Status page shows each declared Project as a state machine, after UML: a frame for the Project, and its Status options as the states in it, in the declared order. Each rule that sets a Status is a transition into that state, labelled with the rule, its trigger and in brackets what it tests. Where the transition comes from is read from the lifecycle, never from the declared order: up the chain of rules that leads to the rule, the Status the nearest rule before it sets. A rule that sets none is passed through. Where the chain breaks, because nothing a rule does starts the next one, the transition comes from a person or an outside app, as the lifecycle marks it, or from what starts it otherwise, such as a schedule. A state no rule sets carries the person mark. Only the field named Status is drawn.
 
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.
 

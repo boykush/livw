@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="{{t "lang.code"}}">
+<head>
+{{template "head" .}}
+<title>{{t "nav.states"}} - {{with .Title}}{{.}} - {{end}}livw</title>
+</head>
+<body>
+{{template "top" .}}
+<main class="status">
+  <h1 class="sr-only">{{t "nav.states"}}</h1>
+  <section class="picture">{{template "machines" .Machines}}</section>
+</main>
+<script>window.LIVW = {{.Data}};</script>
+{{- if flows .Machines}}
+<script src="flow.js"></script>{{end}}
+</body>
+</html>

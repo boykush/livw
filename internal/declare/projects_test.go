@@ -293,3 +293,49 @@ func TestApplyProjectUnreachable(t *testing.T) {
 		}
 	}
 }
+
+// from names the options an item moves to one from. It is optional, and the
+// options it names are the field's own, written as the field declares them.
+func TestParseProjectFrom(t *testing.T) {
+	p, problems := ParseProject("p.yaml", []byte(`owner: o
+number: 1
+fields:
+  Status:
+    options:
+      - name: Todo
+      - name: Doing
+        from: [todo]
+      - name: Done
+        from: [Doing, Gone, Done, Doing]
+      - name: Later
+        from: Todo
+`))
+	var got []string
+	for _, p := range problems {
+		got = append(got, p.String())
+	}
+	want := []string{
+		`p.yaml:12: from is a list of the options an item is moved from`,
+		`p.yaml:9: option "Done" is moved to from "Gone", which field Status does not declare`,
+		`p.yaml:9: option "Done" is moved to from itself`,
+		`p.yaml:9: option "Done" names "Doing" in from twice`,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	f, _ := p.Status()
+	if !f.Flows() {
+		t.Error("a field with from does not flow")
+	}
+	var from []string
+	for _, o := range f.Options {
+		from = append(from, o.Name+"<"+strings.Join(o.From, ","))
+	}
+	if want := []string{"Todo<", "Doing<Todo", "Done<Doing", "Later<"}; !reflect.DeepEqual(from, want) {
+		t.Errorf("from %q, want %q", from, want)
+	}
+	plain, _ := ParseProject("p.yaml", []byte("owner: o\nnumber: 1\nfields:\n  Status:\n    options: [{name: A}, {name: B}]\n"))
+	if f, _ := plain.Status(); f.Flows() {
+		t.Error("a field without from flows")
+	}
+}
