@@ -1,20 +1,21 @@
 # livw: enabled
 name: 検証
 
-# The Release run on a version's tag runs CI's checks on it, then builds and publishes.
-# workflow_run, as a tag made with GITHUB_TOKEN starts no push workflow, and this run's
-# ref is main, so the projects App mints its token. Nothing of the tag's code runs here.
+# Tag CI runs CI's checks on a version's tag. workflow_run, as a tag made with
+# GITHUB_TOKEN starts no push workflow, and this run's ref is main, so the projects
+# App mints its token. Nothing of the tag's code runs here. Once the issues are
+# Verified, the Release is started on the tag.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] no code of the triggering run is checked out or run
-    workflows: [Release]
+    workflows: [Tag CI]
     types: [completed]
 
 permissions: {}
 
 jobs:
-  # 検証が済んだ段階を Issue に残す。リリースを待つ。
+  # 検証が済んだ段階を Issue に残す。続けてリリースする。
   verified:
-    name: タグのリリースで CI が通ったら、そのタグの差分の Issue に release/verified を付け、Verified にする
+    name: タグの CI が通ったら、そのタグの差分の Issue に release/verified を付け、Verified にする
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.head_branch, 'v')
@@ -94,3 +95,18 @@ jobs:
             # livw[gh project item-edit 1 --owner boykush-org --field Status --value Verified]: 検証が済んだことを映す。
             gh project item-edit --id "$item" --project-id "$project" --field-id "$field" --single-select-option-id "$option"
           done
+
+  # 検証が済んだ版は、そのまま出す。
+  release:
+    name: Release
+    needs: verified
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # start the Release workflow
+    steps:
+      - name: Start the release on the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ github.event.workflow_run.head_branch }}
+        run: gh workflow run release.yml --ref "$VERSION"

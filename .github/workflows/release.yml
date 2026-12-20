@@ -1,10 +1,9 @@
 name: Release
 
+# 検証 starts it on a version's tag, once Tag CI has passed there and the
+# issues the tag brings are Verified. It has no push trigger: a tag is
+# released only after its checks.
 on:
-  push:
-    tags:
-      - "v*"
-  # The Tag workflow starts a release this way, on the tag it made.
   workflow_dispatch:
 
 # Least privilege by default; the job grants only what it needs.
@@ -33,12 +32,8 @@ jobs:
       - name: Setup mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          install_args: go golangci-lint goreleaser
+          install_args: go goreleaser
           cache: false
-
-      # Gate the release on the same checks CI runs (fmt/vet/lint/tidy/build/test).
-      - name: Check
-        run: mise run check
 
       # gomod.proxy builds the module as the proxy serves it, and a version the
       # proxy has served once stays pinned to that commit. A tag moved after its
