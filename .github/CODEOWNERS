@@ -1,4 +1,5 @@
-# livw itself is implemented by AI: the owner reviews each of its changes.
+# livw itself: the owner reviews each change to it, such as those AI implements
+# from issues.
 * @boykush
 
 # This repository's rules: the workflows, the labels and Projects they rely
