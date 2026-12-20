@@ -224,6 +224,9 @@ type card struct {
 type eventWords struct {
 	Text string       `json:"text"`
 	Tone catalog.Tone `json:"tone"`
+	// Named writes the event with what it is about, where %s is that: the
+	// workflow a run is of.
+	Named string `json:"named,omitempty"`
 }
 
 type lifecycleView struct {
@@ -263,7 +266,10 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 	cards := []card{}
 	events := map[string]eventWords{}
 	word := func(event string) {
-		events[event] = eventWords{i18n.Event(lang, event), catalog.ToneOf(event)}
+		events[event] = eventWords{i18n.Event(lang, event), catalog.ToneOf(event), ""}
+		if typ, ok := strings.CutPrefix(event, "workflow_run."); ok {
+			events[event] = eventWords{i18n.Event(lang, event), catalog.ToneOf(event), i18n.T(lang, "run."+typ)}
+		}
 	}
 	for _, k := range r.graph.Kinds {
 		_, name, _ := strings.Cut(k, ":")
@@ -369,6 +375,15 @@ func (r *renderer) triggers(w *workflow.Workflow) []string {
 		}
 		if t.Merge {
 			out = append(out, i18n.Event(lang, "pull_request.merged"))
+			continue
+		}
+		// A run is said with the workflow it is of: "Release completed".
+		if t.Event == "workflow_run" && len(t.Workflows) > 0 {
+			for _, typ := range graph.RunTypes(t) {
+				for _, name := range t.Workflows {
+					out = append(out, i18n.T(lang, "run."+typ, name))
+				}
+			}
 			continue
 		}
 		if _, ok := catalog.Events[t.Event]; !ok {

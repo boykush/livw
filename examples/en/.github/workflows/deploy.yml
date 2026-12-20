@@ -1,0 +1,17 @@
+name: Deploy
+
+# Builds main and puts it in production. It is CI's, not a rule of the team,
+# so livw leaves it out: it follows the run only from the rule that starts it
+# to the one that waits for it to complete.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./scripts/deploy.sh

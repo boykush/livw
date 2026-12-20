@@ -116,6 +116,10 @@ var Events = map[string][]string{
 	},
 }
 
+// RunTypes are the activity types of workflow_run: the run of another
+// workflow, which livw follows where a rule waits for one that a rule starts.
+var RunTypes = []string{"requested", "in_progress", "completed"}
+
 // ToneOf is the colour of an event: that of the operation raising it.
 func ToneOf(event string) Tone {
 	for _, s := range specs {

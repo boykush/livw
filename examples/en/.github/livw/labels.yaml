@@ -31,3 +31,9 @@
 - name: in-progress
   color: 1d76db
   description: Someone is working on it
+- name: deploying
+  color: bfdadc
+  description: Done in main, on its way to production
+- name: deployed
+  color: 0e8a16
+  description: In production

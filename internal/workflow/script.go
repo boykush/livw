@@ -70,7 +70,8 @@ type call struct {
 // shell reads a script for the gh commands it runs. A note belongs to the
 // statement that starts on the line below it: one that names no operation says
 // what the statement's first call is for, and one that does stands in for all.
-func (r *reader) shell(script string, first int, env scope) []Action {
+// It also gives the workflows the script starts with gh workflow run.
+func (r *reader) shell(script string, first int, env scope) ([]Action, []Dispatch) {
 	src, exprs := hideExpressions(script)
 	file, err := syntax.NewParser(syntax.KeepComments(true)).Parse(strings.NewReader(src), "")
 	if err != nil {
@@ -81,7 +82,7 @@ func (r *reader) shell(script string, first int, env scope) []Action {
 				out = append(out, r.named(n)...)
 			}
 		}
-		return out
+		return out, nil
 	}
 
 	// Lines that are comments to the shell, so text in a heredoc is not.
@@ -158,8 +159,54 @@ func (r *reader) shell(script string, first int, env scope) []Action {
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Action) int { return a.Line - b.Line })
-	return out
+	var starts []Dispatch
+	for _, c := range calls {
+		if name, ok := dispatched(c.args); ok {
+			starts = append(starts, Dispatch{Workflow: name, Line: c.line + first - 1})
+		}
+	}
+	return out, starts
 }
+
+// runFlags are the options of gh workflow run that take a value.
+var runFlags = []string{"-r", "--ref", "-f", "--raw-field", "-F", "--field", "-R", "--repo"}
+
+// dispatched reads the workflow gh workflow run starts: its file or its name.
+// One known only when the script runs, or in another repository, is no
+// workflow livw can follow.
+func dispatched(args []string) (string, bool) {
+	if len(args) < 4 || args[1] != "workflow" || args[2] != "run" {
+		return "", false
+	}
+	var name string
+	for i := 3; i < len(args); i++ {
+		a := args[i]
+		flag, value, inline := strings.Cut(a, "=")
+		switch {
+		case slices.Contains(runFlags, flag):
+			if !inline {
+				if i+1 >= len(args) {
+					return "", false
+				}
+				i++
+				value = args[i]
+			}
+			if (flag == "-R" || flag == "--repo") && !repoVar.MatchString(value) {
+				return "", false
+			}
+		case strings.HasPrefix(a, "-"):
+		case name == "":
+			name = a
+		}
+	}
+	if name == "" || strings.Contains(name, "$") {
+		return "", false
+	}
+	return name, true
+}
+
+// repoVar is the repository the workflow runs in, however a script writes it.
+var repoVar = regexp.MustCompile(`^(\$\{\{\s*github\.repository\s*\}\}|\$\{?GITHUB_REPOSITORY\}?|\$\{?GH_REPO\}?)$`)
 
 // action puts a call into words, or gives it back unread. ok is false when the
 // call has nothing to do with issues.

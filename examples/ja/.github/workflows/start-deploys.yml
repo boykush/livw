@@ -1,0 +1,41 @@
+# livw: enabled
+name: デプロイの開始
+
+# main を手でデプロイし、そのデプロイで出るクローズ済みの Issue に印を付ける。
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # デプロイそのものは Deploy が行う。このジョブは Issue に触れないのでルールではなく、
+  # ライフサイクルでは、これを needs で待つルールが代わりに描かれる。
+  deploy:
+    name: デプロイを始める
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: main で Deploy を始める
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run deploy.yml --ref main
+
+  # クローズした Issue は main では済んでいるが、本番にはまだ出ていない。
+  deploying:
+    name: 手でデプロイを始めたら、完了してまだデプロイされていない Issue に印を付ける
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: デプロイ中にする
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for n in $(gh issue list --state closed --search "reason:completed -label:deployed -label:deploying" --json number --jq '.[].number'); do
+            # livw: 変更が本番に向かっていることを示す。
+            gh issue edit "$n" --add-label deploying
+          done

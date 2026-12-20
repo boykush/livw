@@ -15,6 +15,8 @@ name: Triage
 
 This is a prototype. It follows `issues` and `issue_comment`, and `pull_request` as what carries an issue's work. A `push` whose `branches` name the default branch alone, and no `tags`, is read as a pull request's merge, drawn where a rule on `pull_request: closed` that tests `github.event.pull_request.merged` is: a rule that needs its ref to be the default branch, as a GitHub App's token can, starts there. The default branch is `main`, or what `default-branch` names in `livw.yaml`.
 
+A job that starts another workflow with `gh workflow run <workflow>`, named by its file or its `name:`, leads to the rules that wait for that workflow with `workflow_run`, matched by `workflows:`: the run is drawn as its end, such as "Release completed", and the rule as starting there. The workflow in between need not be enabled; livw only passes through it. A job that starts it but does nothing to an issue is no rule, so the rules that wait for it with `needs` stand for it, or, where none does, the rules its workflow starts with. The [examples](examples/en/.github/workflows) start Deploy by hand in [start-deploys.yml](examples/en/.github/workflows/start-deploys.yml) and wait for it in [confirm-deploys.yml](examples/en/.github/workflows/confirm-deploys.yml).
+
 ```bash
 # livw: Tells unread issues apart.
 gh issue edit "$NUMBER" --add-label triage
@@ -139,6 +141,7 @@ Where an issue reaches a rule from is read from the lifecycle, never from the de
 - A value is known when the script or an `env:` writes it out. Nothing is run to find one.
 - A cron livw has no sure words for, such as one that names a month, is shown as written. A zone that changes its clocks has no one local time for a cron, so its times stay in UTC.
 - Conditions are read from `if:`. A branch inside a script is not.
+- A run started with `gh workflow run` is followed to its end, so it leads only to a `workflow_run` that waits for that, or names no `types`. A workflow named only when the script runs, or in another repository, is not followed, nor is a rule on `workflow_dispatch` that another workflow starts.
 - A `push` to any other branch, of tags, or with no `branches`, is drawn as a push. livw does not ask git or GitHub which branch is the default: `default-branch` in `livw.yaml` says so where it is not `main`.
 
 ## License

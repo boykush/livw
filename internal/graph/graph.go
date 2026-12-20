@@ -128,8 +128,82 @@ func Build(flows []*workflow.Workflow, kinds config.Kinds) *Graph {
 				}
 			}
 		}
+		dispatch(w, jobs)
 	}
 	return g
+}
+
+// Completed is the event a run of another workflow raises when it is done.
+// A rule that starts one is followed to that run's end, where a rule waiting
+// for it with workflow_run starts.
+const Completed = "workflow_run.completed"
+
+// dispatch has the rules of a workflow raise the end of each workflow its
+// jobs start. A job that does nothing to an issue is no rule, so the rules
+// that wait for it with needs raise it in its place; where none does, the
+// rules the workflow starts with. GITHUB_TOKEN may start a workflow: GitHub
+// makes an exception of workflow_dispatch.
+func dispatch(w *workflow.Workflow, rules map[string]*Node) {
+	byID := map[string]*workflow.Job{}
+	for _, j := range w.Jobs {
+		byID[j.ID] = j
+	}
+	for _, j := range w.Jobs {
+		for _, d := range j.Dispatches() {
+			for _, n := range carriers(w, j, byID, rules) {
+				n.Out = addRun(n.Out, Port{Event: Completed, Arg: d.Workflow, Kinds: slices.Clone(n.Kinds)})
+			}
+		}
+	}
+}
+
+// carriers are the rules that stand for a job in the lifecycle: the job
+// itself, or the nearest rules that wait for it, or else the workflow's first
+// rules.
+func carriers(w *workflow.Workflow, j *workflow.Job, byID map[string]*workflow.Job, rules map[string]*Node) []*Node {
+	if n := rules[j.ID]; n != nil {
+		return []*Node{n}
+	}
+	var out []*Node
+	// waits says whether a job waits for j through jobs that are no rules.
+	var waits func(x *workflow.Job, seen map[string]bool) bool
+	waits = func(x *workflow.Job, seen map[string]bool) bool {
+		for _, need := range x.Needs {
+			if need == j.ID {
+				return true
+			}
+			if up := byID[need]; up != nil && rules[need] == nil && !seen[need] {
+				seen[need] = true
+				if waits(up, seen) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, x := range w.Jobs {
+		if n := rules[x.ID]; n != nil && waits(x, map[string]bool{}) {
+			out = append(out, n)
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	for _, x := range w.Jobs {
+		if n := rules[x.ID]; n != nil && len(n.After) == 0 {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func addRun(out []Emit, p Port) []Emit {
+	for _, e := range out {
+		if e.ID() == p.ID() {
+			return out
+		}
+	}
+	return append(out, Emit{Port: p, Starts: StartsYes})
 }
 
 func acts(j *workflow.Job) bool {
@@ -335,6 +409,14 @@ func ports(w *workflow.Workflow, j *workflow.Job) []Port {
 			out = append(out, Port{Event: merged, push: true})
 			continue
 		}
+		if t.Event == "workflow_run" && len(t.Workflows) > 0 {
+			for _, typ := range RunTypes(t) {
+				for _, name := range t.Workflows {
+					out = append(out, Port{Event: "workflow_run." + typ, Arg: name})
+				}
+			}
+			continue
+		}
 		if _, ok := catalog.Events[t.Event]; !ok {
 			out = append(out, Port{Event: t.Event})
 			continue
@@ -357,6 +439,15 @@ func ports(w *workflow.Workflow, j *workflow.Job) []Port {
 		}
 	}
 	return out
+}
+
+// RunTypes are the activities of the runs a workflow_run waits for: all of
+// them where it names none.
+func RunTypes(t workflow.Trigger) []string {
+	if len(t.Types) == 0 {
+		return []string{"*"}
+	}
+	return t.Types
 }
 
 func holds(conds []expr.Expr, env expr.Env) bool {

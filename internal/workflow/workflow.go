@@ -39,6 +39,8 @@ type Trigger struct {
 	// Branches are those a push names, and Tags says it names tags as well.
 	Branches []string
 	Tags     bool
+	// Workflows are the workflows a workflow_run waits for, by name.
+	Workflows []string
 	// Merge marks a push to the default branch alone, read as the merge of a
 	// pull request: see ReadMerges.
 	Merge bool
@@ -76,7 +78,26 @@ type Step struct {
 	Cond     expr.Expr
 	Actions  []Action
 	Token    Token
+	// Dispatches are the workflows the step starts with gh workflow run.
+	Dispatches []Dispatch
+	Line       int
+}
+
+// Dispatch is one workflow a step starts, raising its workflow_dispatch.
+// Workflow is its name, as a workflow_run names it: Load finds the name of
+// one written as its file. As Parse reads it, it is as the call writes it.
+type Dispatch struct {
+	Workflow string
 	Line     int
+}
+
+// Dispatches lists the workflows the job starts.
+func (j *Job) Dispatches() []Dispatch {
+	var out []Dispatch
+	for _, s := range j.Steps {
+		out = append(out, s.Dispatches...)
+	}
+	return out
 }
 
 // Action is one thing a step does on GitHub.
@@ -128,6 +149,9 @@ func Load(root string) ([]*Workflow, []Problem, error) {
 	}
 	var flows []*Workflow
 	var problems []Problem
+	// names gives the name of every workflow by its file, enabled or not: a
+	// workflow livw does not read is still one another can start.
+	names := map[string]string{}
 	for _, e := range entries {
 		ext := filepath.Ext(e.Name())
 		if e.IsDir() || ext != ".yml" && ext != ".yaml" {
@@ -140,6 +164,7 @@ func Load(root string) ([]*Workflow, []Problem, error) {
 		file := filepath.ToSlash(filepath.Join(Dir, e.Name()))
 		enabled, marks := Head(file, data)
 		problems = append(problems, marks...)
+		names[e.Name()] = nameOf(file, data)
 		if !enabled {
 			if err := yaml.Unmarshal(data, &yaml.Node{}); err != nil {
 				problems = append(problems, Problem{file, 1, err.Error(), false})
@@ -157,7 +182,30 @@ func Load(root string) ([]*Workflow, []Problem, error) {
 			flows = append(flows, w)
 		}
 	}
+	for _, w := range flows {
+		for _, j := range w.Jobs {
+			for _, s := range j.Steps {
+				for i, d := range s.Dispatches {
+					if name, ok := names[d.Workflow]; ok {
+						s.Dispatches[i].Workflow = name
+					}
+				}
+			}
+		}
+	}
 	return flows, problems, nil
+}
+
+// nameOf is the name GitHub gives a workflow: its name:, or its path where it
+// has none.
+func nameOf(file string, data []byte) string {
+	var top struct {
+		Name string `yaml:"name"`
+	}
+	if yaml.Unmarshal(data, &top) == nil && top.Name != "" {
+		return top.Name
+	}
+	return file
 }
 
 // The marker is a comment above name: that says whether livw reads the file.
@@ -306,6 +354,9 @@ func (r *reader) triggers(on *yaml.Node) []Trigger {
 				t.Branches = strs(get(n, "branches"))
 				t.Tags = get(n, "tags") != nil || get(n, "tags-ignore") != nil
 			}
+			if event.Value == "workflow_run" {
+				t.Workflows = strs(get(n, "workflows"))
+			}
 			if event.Value == "schedule" {
 				for _, c := range n.Content {
 					if cron := get(c, "cron"); cron != nil {
@@ -318,6 +369,9 @@ func (r *reader) triggers(on *yaml.Node) []Trigger {
 	}
 	for _, t := range out {
 		known, ok := catalog.Events[t.Event]
+		if t.Event == "workflow_run" {
+			known, ok = catalog.RunTypes, true
+		}
 		for _, typ := range t.Types {
 			if ok && !slices.Contains(known, typ) {
 				r.report(t.Line, true, "%s has no activity type %q", t.Event, typ)
@@ -387,7 +441,9 @@ func (r *reader) step(n *yaml.Node, env scope) *Step {
 	if run := get(n, "run"); run != nil {
 		shell := get(n, "shell")
 		if shell == nil || strings.HasPrefix(shell.Value, "bash") || strings.HasPrefix(shell.Value, "sh") {
-			s.Actions = append(s.Actions, r.shell(run.Value, firstLine(run), env)...)
+			var actions []Action
+			actions, s.Dispatches = r.shell(run.Value, firstLine(run), env)
+			s.Actions = append(s.Actions, actions...)
 		} else {
 			for _, note := range notesIn(strings.Split(run.Value, "\n"), firstLine(run)) {
 				s.Actions = append(s.Actions, r.named(note)...)
