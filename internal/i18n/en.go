@@ -35,8 +35,6 @@ var en = map[string]string{
 	"part.if":          "If",
 	"part.then":        "Then",
 	"list.sep":         ", ",
-	"rule.map":         "Open in lifecycle",
-	"rule.flow":        "Open its workflow",
 	"rule.unsaid":      "No purpose",
 	"rule.owners":      "Owners",
 	"owns.labels":      "Label owners",
