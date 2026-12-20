@@ -11,9 +11,9 @@
 [hidden] { display: none !important; }
 body { display: flex; flex-direction: column; min-height: 100vh; font: 14px/1.5 'IBM Plex Sans JP', sans-serif; color: var(--text); background: #fff; word-break: auto-phrase; text-wrap: pretty; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-code, .file, .call { font-family: var(--mono); }
-.link, .file, .call { color: var(--link); font-size: 12px; }
-:is(a.file, .link, a.call):hover { text-decoration: underline; }
+code, .file { font-family: var(--mono); }
+.link, .file { color: var(--link); font-size: 12px; }
+:is(a.file, .link):hover { text-decoration: underline; }
 .quiet, .none { font-size: 13px; color: var(--muted); }
 .none { padding: 20px; }
 /* Tailwind resets bare elements from a style it adds last. */
@@ -70,8 +70,6 @@ a.owner:hover { text-decoration: underline; }
 .prop, .path { background: #f3f4f6; }
 .path, .value, .test .code { font-family: var(--mono); }
 .value { font-weight: 500; color: #a03a12; }
-.call { display: block; overflow-wrap: anywhere; }
-code.call { color: var(--muted); }
 .stops { margin-top: 4px; color: #991b1b; }
 .pills { display: flex; flex-wrap: wrap; gap: 4px; }
 .pill { font-size: 12px; line-height: 18px; padding: 1px 8px; border-radius: 4px; color: var(--ink); background: var(--fill); border: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -105,7 +103,8 @@ code.call { color: var(--muted); }
 .act { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); }
 .act p { margin-top: 4px; white-space: pre-line; }
 .act .clauses, .act .cond { margin-top: 4px; }
-.act .call { margin-top: 4px; }
+.act a.said { color: inherit; }
+.act a.said:hover { text-decoration: underline; }
 .node { position: absolute; box-sizing: border-box; font-size: 13px; line-height: 18px; border-radius: 6px; overflow-wrap: anywhere; }
 .node b { display: block; font-weight: 500; }
 .node small { display: block; font-size: 11px; line-height: 16px; white-space: pre-line; }
