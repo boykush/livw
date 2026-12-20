@@ -10,7 +10,7 @@ permissions: {}
 jobs:
   # 起票された Issue を、状態を導く Project に載せる。まだ誰も着手していない。
   add:
-    name: Issue を起票したら、Project に Todo で載せる
+    name: Issue を起票したら、Project に Backlog で載せる
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout, for the gh version .mise.toml pins
@@ -34,7 +34,7 @@ jobs:
           owner: boykush-org
           permission-organization-projects: write
 
-      - name: Put the issue on the Project as Todo
+      - name: Put the issue on the Project as Backlog
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           ISSUE_URL: ${{ github.event.issue.html_url }}
@@ -42,4 +42,4 @@ jobs:
           # livw: 状態を導く Project に載せる。
           gh project item-add 1 --owner boykush-org --url "$ISSUE_URL"
           # livw: 着手前とする。
-          gh project item-edit 1 --owner boykush-org --url "$ISSUE_URL" --field Status --value Todo
+          gh project item-edit 1 --owner boykush-org --url "$ISSUE_URL" --field Status --value Backlog
