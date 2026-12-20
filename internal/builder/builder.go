@@ -77,12 +77,6 @@ type renderer struct {
 func (r *renderer) render() error {
 	tmpl, err := template.New("").Funcs(template.FuncMap{
 		"t": func(key string) string { return i18n.T(r.cfg.Lang, key) },
-		"flows": func(ms []machine) bool {
-			return slices.ContainsFunc(ms, func(m machine) bool { return m.Flow != nil })
-		},
-		"plain": func(ms []machine) bool {
-			return slices.ContainsFunc(ms, func(m machine) bool { return m.Flow == nil })
-		},
 	}).ParseFS(files, "templates/*.html")
 	if err != nil {
 		return err

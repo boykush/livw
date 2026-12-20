@@ -14,17 +14,14 @@ import (
 	"github.com/boykush/livw/internal/workflow"
 )
 
-// machine is a Project's Status as a state machine: the declared options are
-// its states, in their order, and the rules that set one are the transitions
-// into it. Rows are those of the grid it is laid out in, its name taking the
-// first.
+// machine is a Project's Status: the declared options are its states, in
+// their order, and the rules that set one are the transitions into it. Flow
+// is the transitions the Project declares, each with the rules that move an
+// item along it; the Status page draws only a machine that has one.
 type machine struct {
 	Project, Field, Href string
-	Rows                 int
 	States               []mstate
-	// Flow is set where the Project declares which Status an item moves to
-	// from which: the declared transitions, each with the rules that move it.
-	Flow *flow
+	Flow                 *flow
 }
 
 // flow is a Status whose transitions the Project declares. Index is the
@@ -78,19 +75,14 @@ type flowRule struct {
 // not declare yet.
 type mstate struct {
 	Name, Description, Tone string
-	Row, Span               int
 	Undeclared              bool
 	In                      []transition
 }
 
-// transition is a rule that sets a Status, from where the lifecycle says an
-// issue comes to it: the Statuses set further up the chain of rules, and,
-// where the chain starts, a person or an outside app, or what else starts it.
+// transition is a rule that sets a Status, from the Statuses the lifecycle
+// says an issue comes to it from: those set further up the chain of rules.
 type transition struct {
-	Row           int
 	From          []leaving
-	Person        bool
-	Origin        string
 	Rule, Href    string
 	Trigger       string
 	Guard         *condition
@@ -108,14 +100,16 @@ var tones = map[string]string{
 	"ORANGE": "orange", "RED": "red", "PINK": "pink", "PURPLE": "purple",
 }
 
-// machines draws the Status of every declared Project that has one.
+// machines draws the Status of every declared Project that declares which
+// Status an item moves to from which. One that declares none yet has no
+// Status page: a Project brings its Status into livw a part at a time.
 func (r *renderer) machines() []machine {
 	out, _ := r.machinesAndFlows()
 	return out
 }
 
-// machinesAndFlows also gives what the drawing script needs of each machine
-// whose Project declares its transitions, in the order of their Index.
+// machinesAndFlows also gives what the drawing script needs of each machine,
+// in the order of their Index.
 func (r *renderer) machinesAndFlows() ([]machine, []flowData) {
 	if r.decl == nil {
 		return nil, nil
@@ -124,40 +118,36 @@ func (r *renderer) machinesAndFlows() ([]machine, []flowData) {
 	var data []flowData
 	for _, p := range r.decl.Projects {
 		f, ok := p.Status()
-		if !ok {
+		if !ok || !f.Flows() {
 			continue
 		}
-		m := machine{Project: p.Name, Field: f.Name, Href: r.source.file(p.File)}
-		for _, o := range f.Options {
-			tone := tones[o.Color]
-			if tone == "" {
-				tone = "gray"
-			}
-			m.States = append(m.States, mstate{Name: o.Name, Description: o.Description, Tone: tone})
+		m := r.machine(p, f)
+		m.Flow = &flow{Index: len(data)}
+		m.Flow.Edges, m.Flow.Apart = edges(f, m.States)
+		for i := range m.Flow.Edges {
+			m.Flow.Edges[i].ID = fmt.Sprintf("flow-%d-%d", m.Flow.Index, i)
 		}
-		if r.graph != nil {
-			r.transitions(&m, p)
-		}
-		if f.Flows() {
-			m.Flow = &flow{Index: len(data)}
-			m.Flow.Edges, m.Flow.Apart = edges(f, m.States)
-			for i := range m.Flow.Edges {
-				m.Flow.Edges[i].ID = fmt.Sprintf("flow-%d-%d", m.Flow.Index, i)
-			}
-			data = append(data, m.Flow.data(m.States))
-		}
-		m.Rows = 1
-		for i := range m.States {
-			s := &m.States[i]
-			s.Row, s.Span = m.Rows+1, max(1, len(s.In))
-			for j := range s.In {
-				s.In[j].Row = s.Row + j
-			}
-			m.Rows += s.Span
-		}
+		data = append(data, m.Flow.data(m.States))
 		out = append(out, m)
 	}
 	return out, data
+}
+
+// machine reads a Project's Status field: its options, and the rules that
+// set each.
+func (r *renderer) machine(p declare.Project, f declare.Field) machine {
+	m := machine{Project: p.Name, Field: f.Name, Href: r.source.file(p.File)}
+	for _, o := range f.Options {
+		tone := tones[o.Color]
+		if tone == "" {
+			tone = "gray"
+		}
+		m.States = append(m.States, mstate{Name: o.Name, Description: o.Description, Tone: tone})
+	}
+	if r.graph != nil {
+		r.transitions(&m, p)
+	}
+	return m
 }
 
 // edges lays the rules setting each Status over the transitions the field
@@ -332,7 +322,7 @@ func (r *renderer) transitions(m *machine, p declare.Project) {
 		if len(calls) == 0 {
 			continue
 		}
-		from, person, origins := r.sources(n, p)
+		from := r.sources(n, p)
 		for _, c := range calls {
 			t := transition{
 				Rule: n.Job.Name, Href: "rule/" + n.Key + ".html", Trigger: r.trigger(n),
@@ -342,8 +332,6 @@ func (r *renderer) transitions(m *machine, p declare.Project) {
 			for _, f := range m.order(from) {
 				t.From = append(t.From, leaving{f, m.States[m.state(f)].Tone})
 			}
-			t.Person = person
-			t.Origin = strings.Join(origins, i18n.T(r.cfg.Lang, "list.sep"))
 			m.States[i].In = append(m.States[i].In, t)
 		}
 	}
@@ -352,10 +340,8 @@ func (r *renderer) transitions(m *machine, p declare.Project) {
 // sources follows the lifecycle up from a rule to the Statuses the nearest
 // rules before it set. A rule that sets none is passed through, to the rules
 // before it in turn. Where nothing a rule does starts the next, the chain
-// breaks: an issue event there is started by a person or an outside app, as
-// the lifecycle marks it, and any other event (a schedule, a dispatch) is
-// named as it is.
-func (r *renderer) sources(n *graph.Node, project declare.Project) (from []string, person bool, origins []string) {
+// breaks, and an issue comes from outside the Project there.
+func (r *renderer) sources(n *graph.Node, project declare.Project) (from []string) {
 	seen := map[*graph.Node]bool{n: true}
 	var walk func(m *graph.Node)
 	walk = func(m *graph.Node) {
@@ -368,15 +354,7 @@ func (r *renderer) sources(n *graph.Node, project declare.Project) (from []strin
 						by = append(by, l.Node)
 					}
 				}
-				if len(by) > 0 {
-					ups = append(ups, by...)
-					continue
-				}
-				if _, issue := catalog.Events[strings.Split(port.Event, ".")[0]]; issue {
-					person = true
-				} else {
-					origins = with(origins, i18n.Event(r.cfg.Lang, port.Event))
-				}
+				ups = append(ups, by...)
 			}
 		}
 		for _, up := range ups {
@@ -394,7 +372,7 @@ func (r *renderer) sources(n *graph.Node, project declare.Project) (from []strin
 		}
 	}
 	walk(n)
-	return from, person, origins
+	return from
 }
 
 // order puts Statuses in the order the Project declares them.

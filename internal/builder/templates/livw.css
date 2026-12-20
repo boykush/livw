@@ -128,27 +128,14 @@ a.node:hover { border-color: var(--link); color: var(--link); }
 .legend li { display: flex; align-items: center; gap: 8px; }
 .under .go { display: flex; margin-left: auto; gap: 4px 20px; padding: 8px 0; }
 
-/* The switch between the rules and the Status of each Project. */
-/* A state machine is a grid: the frame of the Project around its states, and
-   each transition an arrow into the state it sets, from its source. */
+/* Each Project's Status on the Status page. */
 .machine { overflow-x: auto; }
 .machine + .machine { margin-top: 28px; }
-.sm { position: relative; margin-bottom: 12px; display: grid; grid-template-columns: 20px minmax(120px, 200px) 20px 40px auto minmax(200px, 1fr); grid-auto-rows: minmax(56px, auto); max-width: 1040px; }
-.sm-frame { grid-column: 1 / 4; grid-row: 1 / span var(--rows); margin-bottom: -12px; border: 1.5px solid #8b93a1; border-radius: 16px; }
-.sm-name { grid-column: 2 / 4; grid-row: 1; align-self: center; font-size: 13px; font-weight: 600; }
+.sm-name { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
 .sm-name a { color: var(--link); }
 .sm-name span { margin-left: 4px; font-weight: 400; color: var(--muted); }
-.sm-state { position: relative; grid-column: 2; grid-row: var(--r) / span var(--s); display: flex; flex-direction: column; justify-content: center; margin: 6px 0; padding: 8px 14px; text-align: center; font-size: 13px; line-height: 18px; border-radius: 12px; color: var(--ink); background: var(--fill); border: 1.5px solid var(--line); overflow-wrap: anywhere; }
-.sm-state b { font-weight: 600; }
-.sm-state small { font-size: 11px; line-height: 16px; }
-.sm-state.undeclared { border-style: dashed; }
-.sm-state .person { position: absolute; left: -10px; top: calc(50% - 9px); }
-.sm-arrow { position: relative; grid-column: 3 / 5; grid-row: var(--r); align-self: center; height: 0; border-top: 1.8px solid #7d8796; }
-.sm-arrow::before { content: ""; position: absolute; left: 0; top: -5.5px; border: 4.5px solid transparent; border-right: 8px solid #7d8796; border-left: 0; }
-.sm-from { grid-column: 5; grid-row: var(--r); align-self: center; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .sm-source { padding: 1px 10px; font-size: 12px; line-height: 18px; font-weight: 600; white-space: nowrap; border-radius: 9px; color: var(--ink); background: var(--fill); border: 1.5px solid var(--line); }
-.sm-origin { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.sm-label { grid-column: 6; grid-row: var(--r); align-self: center; min-width: 0; padding: 6px 0 6px 12px; font-size: 13px; line-height: 18px; }
+.sm-label { min-width: 0; font-size: 13px; line-height: 18px; }
 .sm-label > a { font-weight: 500; color: var(--link); }
 .sm-label > a:hover { text-decoration: underline; }
 .sm-event { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 2px; font-size: 12px; color: var(--muted); }
@@ -171,7 +158,6 @@ a.node:hover { border-color: var(--link); color: var(--link); }
   #filters input { width: 100%; }
   .facets summary { padding: 10px 0; margin-top: 0; }
   #chosen button { min-height: 36px; }
-  .sm { grid-template-columns: 14px minmax(96px, 120px) 14px 20px auto minmax(160px, 1fr); }
 }
 
 /* A Project's declared transitions, laid out by flow.js. */
