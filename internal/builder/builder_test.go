@@ -653,15 +653,18 @@ func TestDeclaredTransitions(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := &renderer{cfg: config.Config{Lang: i18n.Lang(lang)}, graph: example(t, lang), decl: d}
+		// The drawing script's data carries each rule's page, which its card
+		// opens.
+		ms, data := r.machinesAndFlows()
 		var got []string
-		for _, e := range r.machines()[0].Flow.Edges {
+		for _, e := range data[0].Edges {
 			var hrefs []string
 			for _, t := range e.Rules {
 				hrefs = append(hrefs, t.Href)
 			}
 			got = append(got, strings.TrimSpace(fmt.Sprintf("%s > %s: %s", strings.Join(e.From, "+"), e.To, strings.Join(hrefs, " "))))
 		}
-		got = append(got, strings.TrimSpace("apart: "+strings.Join(r.machines()[0].Flow.Apart, " ")))
+		got = append(got, strings.TrimSpace("apart: "+strings.Join(ms[0].Flow.Apart, " ")))
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, want %q", lang, got, want)
 		}

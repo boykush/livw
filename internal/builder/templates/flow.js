@@ -71,7 +71,8 @@
       div.style.width = CW + 'px';
       rules.forEach(function (r) {
         var a = document.createElement('a');
-        a.href = '#' + e.id;
+        // A rule's card opens its page; a person's, the transition below.
+        a.href = r.href || '#' + e.id;
         a.className = e.rules.length ? 'ruled' : 'manual';
         a.title = r.rule;
         var b = document.createElement('b');

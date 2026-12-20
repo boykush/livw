@@ -68,6 +68,7 @@ type flowEdge struct {
 
 type flowRule struct {
 	Rule    string `json:"rule"`
+	Href    string `json:"href"`
 	Trigger string `json:"trigger"`
 }
 
@@ -251,7 +252,7 @@ func (f *flow) data(states []mstate) flowData {
 			fe.From = []string{}
 		}
 		for _, t := range e.Rules {
-			fe.Rules = append(fe.Rules, flowRule{t.Rule, t.Trigger})
+			fe.Rules = append(fe.Rules, flowRule{t.Rule, t.Href, t.Trigger})
 		}
 		d.Edges = append(d.Edges, fe)
 	}
