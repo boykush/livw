@@ -1,7 +1,10 @@
 # Every pull request asks the owner for review, Claude's included.
 * @boykush
 
-# The workflows are this repository's rules, and the owner changes them in
-# pull requests of their own; Claude implements livw, not the rules. No owner,
-# so GitHub asks no one to review the author's own change.
+# This repository's rules: the workflows, the labels and Projects they rely
+# on, and this file. The owner changes them in pull requests of their own;
+# Claude implements livw, not the rules. No owner, so GitHub asks no one to
+# review the author's own change.
 /.github/workflows/
+/.github/livw/
+/.github/CODEOWNERS
