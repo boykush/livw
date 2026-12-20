@@ -41,6 +41,7 @@ func (b *Builder) Build() error {
 	if err != nil {
 		return err
 	}
+	workflow.ReadMerges(flows, cfg.DefaultBranch)
 	var fatal []error
 	for _, p := range problems {
 		if p.Fatal {
@@ -285,6 +286,15 @@ func (r *renderer) card(n *graph.Node) card {
 		c.After = append(c.After, up.Key)
 	}
 	c.Starts = r.triggers(n.Flow)
+	// A push read as a merge tests the merge as surely as an if: would.
+	if len(n.After) == 0 && slices.ContainsFunc(n.Flow.Triggers, func(t workflow.Trigger) bool { return t.Merge }) {
+		merged := i18n.T(r.cfg.Lang, "prop.pr-merged")
+		if c.Guard == "" {
+			c.Guard = merged
+		} else if !slices.Contains(strings.Split(c.Guard, i18n.T(r.cfg.Lang, "list.sep")), merged) {
+			c.Guard = merged + i18n.T(r.cfg.Lang, "list.sep") + c.Guard
+		}
+	}
 	c.Owners = r.owners.Owners(n.Flow.File)
 	words := append([]string{c.Name, c.Purpose, n.Flow.Name, n.Flow.File, j.If}, c.Starts...)
 	words = append(words, c.Owners...)
@@ -321,6 +331,10 @@ func (r *renderer) triggers(w *workflow.Workflow) []string {
 		if t.Event == "schedule" {
 			said, _ := r.schedule(w)
 			out = append(out, strings.TrimSpace(i18n.Event(lang, t.Event)+" "+strings.Join(said, ", ")))
+			continue
+		}
+		if t.Merge {
+			out = append(out, i18n.Event(lang, "pull_request.merged"))
 			continue
 		}
 		if _, ok := catalog.Events[t.Event]; !ok {

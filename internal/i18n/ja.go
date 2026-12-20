@@ -139,6 +139,7 @@ var ja = map[string]string{
 	"event.pull_request.opened":                 "PR 作成",
 	"event.pull_request.edited":                 "PR 編集",
 	"event.pull_request.closed":                 "PR クローズ",
+	"event.pull_request.merged":                 "PR マージ",
 	"event.pull_request.reopened":               "PR 再オープン",
 	"event.pull_request.synchronize":            "PR コミット追加",
 	"event.pull_request.converted_to_draft":     "PR ドラフト化",
