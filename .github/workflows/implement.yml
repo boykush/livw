@@ -46,16 +46,16 @@ jobs:
           GH_TOKEN: ${{ steps.projects-token.outputs.token }}
           ISSUE_URL: ${{ github.event.issue.html_url }}
         run: |
+          # item-edit --url looks the item up from the issue, which shows this App's
+          # token no item of boykush-org's Project: name the item, field and option by id.
           # livw: 状態を導く Project に載せる。
-          gh project item-add 1 --owner boykush-org --url "$ISSUE_URL"
-          # item-edit finds the item through the issue, which lists it only a few
-          # seconds after item-add: try again, then fail.
-          for try in 1 2 3 4 5; do
-            # livw: 実装担当が着手したことを映す。
-            gh project item-edit 1 --owner boykush-org --url "$ISSUE_URL" --field Status --value Implementing && break
-            if [ "$try" = 5 ]; then exit 1; fi
-            sleep 3
-          done
+          item=$(gh project item-add 1 --owner boykush-org --url "$ISSUE_URL" --format json --jq .id)
+          project=$(gh project view 1 --owner boykush-org --format json --jq .id)
+          read -r field option < <(gh project field-list 1 --owner boykush-org --format json \
+            --jq '.fields[] | select(.name == "Status") | [.id, (.options[] | select(.name == "Implementing") | .id)] | @tsv')
+          if [ -z "${option:-}" ]; then echo "::error::the Project has no Status option Implementing"; exit 1; fi
+          # livw[gh project item-edit 1 --owner boykush-org --field Status --value Implementing]: 実装担当が着手したことを映す。
+          gh project item-edit --id "$item" --project-id "$project" --field-id "$field" --single-select-option-id "$option"
 
       - name: Fetch the Claude Code token
         id: claude-token
