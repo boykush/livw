@@ -49,6 +49,12 @@ var ja = map[string]string{
 	"state.outside":    "人・外部アプリが始める、または設定する",
 	"state.from":       "前のルールが設定したステータス",
 	"state.undeclared": "Project に宣言されていない",
+	"state.ruled":      "ルールが動かす遷移",
+	"state.manual":     "ルールがなく、人が動かす遷移",
+	"state.byhand":     "動かすルールはない（人が Project で動かす）",
+	"state.hand":       "人が動かす",
+	"state.entry":      "外から",
+	"state.apart":      "まだ遷移を宣言していない：",
 
 	"prop.event":           "イベント",
 	"prop.ref":             "Ref",

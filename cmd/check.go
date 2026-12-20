@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/boykush/livw/internal/builder"
 	"github.com/boykush/livw/internal/catalog"
 	"github.com/boykush/livw/internal/codeowners"
 	"github.com/boykush/livw/internal/declare"
@@ -31,7 +32,11 @@ workflow uses is a note, not a failure. Report the malformed entries of every
 Project declared under .github/livw/projects as well, and every option a rule
 sets (gh project item-edit --field … --value …, or an annotation
 livw[graphql updateProjectV2ItemFieldValue project=… field=… option=…]) that
-is not one its Project declares for that field.
+is not one its Project declares for that field. Where a Project declares
+which Status an item moves to from which (from: on its options), also report
+every rule that sets a Status on an issue coming from one it does not name.
+from is optional: a Project may declare the transitions of a part of its
+Status, and leave the rest for later.
 
 Where a CODEOWNERS file exists, note every line GitHub skips and every
 pattern that matches no file.
@@ -52,6 +57,11 @@ Whether a purpose is still true is for a reader to say.`,
 		}
 		problems = append(problems, found...)
 		problems = append(problems, checkOptions(flows, d.Projects)...)
+		strays, err := builder.Strays(root, flows, d)
+		if err != nil {
+			return err
+		}
+		problems = append(problems, strays...)
 		var notes []string
 		if d.HasLabels {
 			missing, unused := checkLabels(flows, d.Labels)

@@ -48,12 +48,22 @@ type Field struct {
 }
 
 // Option is one value of a field. An empty Color or Description keeps the one
-// on GitHub, or for a new option is gray and empty.
+// on GitHub, or for a new option is gray and empty. From names the options an
+// item may move to this one from, which livw draws and checks but never sends
+// to GitHub: a field where any option has it declares its transitions, and
+// there an option without it is where items enter.
 type Option struct {
 	Name        string
 	Color       string
 	Description string
+	From        []string
 	Line        int
+}
+
+// Flows says the field declares its transitions: some option names where it
+// is moved from.
+func (f Field) Flows() bool {
+	return slices.ContainsFunc(f.Options, func(o Option) bool { return len(o.From) > 0 })
 }
 
 // StatusField is GitHub's own name for the field that says where an item
@@ -206,17 +216,48 @@ func parseField(k, v *yaml.Node, report func(int, string, ...any)) Field {
 			report(f.Options[j].Line, "option %q is both declared and removed", f.Options[j].Name)
 		}
 	}
+	for i, o := range f.Options {
+		var from []string
+		for _, name := range o.From {
+			j := slices.IndexFunc(f.Options, func(m Option) bool { return strings.EqualFold(m.Name, name) })
+			switch {
+			case j < 0:
+				report(o.Line, "option %q is moved to from %q, which field %s does not declare", o.Name, name, f.Name)
+			case j == i:
+				report(o.Line, "option %q is moved to from itself", o.Name)
+			case slices.Contains(from, f.Options[j].Name):
+				report(o.Line, "option %q names %q in from twice", o.Name, name)
+			default:
+				from = append(from, f.Options[j].Name)
+			}
+		}
+		f.Options[i].From = from
+	}
 	return f
 }
 
 func parseOption(n *yaml.Node, report func(int, string, ...any)) (Option, bool) {
 	if n.Kind != yaml.MappingNode {
-		report(n.Line, "an option is a mapping with name, color and description")
+		report(n.Line, "an option is a mapping with name, color, description and from")
 		return Option{}, false
 	}
 	o := Option{Line: n.Line}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i], n.Content[i+1]
+		if k.Value == "from" {
+			if v.Kind != yaml.SequenceNode {
+				report(v.Line, "from is a list of the options an item is moved from")
+				continue
+			}
+			for _, m := range v.Content {
+				if m.Kind != yaml.ScalarNode || strings.TrimSpace(m.Value) == "" {
+					report(m.Line, "from lists option names")
+					continue
+				}
+				o.From = append(o.From, strings.TrimSpace(m.Value))
+			}
+			continue
+		}
 		if v.Kind != yaml.ScalarNode {
 			report(v.Line, "%s is not text", k.Value)
 			continue
@@ -234,7 +275,7 @@ func parseOption(n *yaml.Node, report func(int, string, ...any)) (Option, bool) 
 			}
 			o.Color = c
 		default:
-			report(k.Line, "unknown key %q: an option has name, color and description", k.Value)
+			report(k.Line, "unknown key %q: an option has name, color, description and from", k.Value)
 		}
 	}
 	if o.Name == "" {

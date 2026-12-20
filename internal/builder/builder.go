@@ -77,6 +77,9 @@ type renderer struct {
 func (r *renderer) render() error {
 	tmpl, err := template.New("").Funcs(template.FuncMap{
 		"t": func(key string) string { return i18n.T(r.cfg.Lang, key) },
+		"flows": func(ms []machine) bool {
+			return slices.ContainsFunc(ms, func(m machine) bool { return m.Flow != nil })
+		},
 	}).ParseFS(files, "templates/*.html")
 	if err != nil {
 		return err
@@ -88,7 +91,7 @@ func (r *renderer) render() error {
 	if err := os.MkdirAll(filepath.Join(r.out, "rule"), 0o755); err != nil {
 		return err
 	}
-	for _, name := range []string{"livw.css", "draw.js", "list.js", "map.js"} {
+	for _, name := range []string{"livw.css", "draw.js", "list.js", "map.js", "flow.js"} {
 		data, err := files.ReadFile("templates/" + name)
 		if err != nil {
 			return err
@@ -261,8 +264,13 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 		}
 		cards = append(cards, c)
 	}
-	v.Machines = r.machines()
-	v.Data, err = script(map[string]any{"rules": cards, "events": events, "words": r.words()})
+	var flows []flowData
+	v.Machines, flows = r.machinesAndFlows()
+	data := map[string]any{"rules": cards, "events": events, "words": r.words()}
+	if len(flows) > 0 {
+		data["flows"] = flows
+	}
+	v.Data, err = script(data)
 	return v, err
 }
 
@@ -276,6 +284,7 @@ func (r *renderer) words() map[string]string {
 		out[k] = i18n.T(r.cfg.Lang, "part."+k)
 	}
 	out["unsaid"] = i18n.T(r.cfg.Lang, "rule.unsaid")
+	out["hand"] = i18n.T(r.cfg.Lang, "state.hand")
 	return out
 }
 

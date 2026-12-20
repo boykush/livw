@@ -49,6 +49,12 @@ var en = map[string]string{
 	"state.outside":    "Started or set by a person or an outside app",
 	"state.from":       "The Status a rule before it sets",
 	"state.undeclared": "Not declared in the Project",
+	"state.ruled":      "A rule moves it",
+	"state.manual":     "No rule moves it: a person does",
+	"state.byhand":     "No rule moves it: a person does, on the Project",
+	"state.hand":       "Moved by a person",
+	"state.entry":      "From outside",
+	"state.apart":      "No transition declared yet:",
 
 	"prop.event":           "Event",
 	"prop.ref":             "Ref",

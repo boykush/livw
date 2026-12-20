@@ -44,7 +44,7 @@
 state, each option a state in it, and each rule setting one a transition
 labelled "trigger [guard]". Its tail is where the lifecycle says an issue
 comes from: a Status set before it, or a person or an outside app. */}}
-{{define "machines"}}{{range .}}<figure class="machine">
+{{define "machines"}}{{range .}}{{if .Flow}}{{template "flow" .}}{{else}}<figure class="machine">
   <div class="sm" style="--rows: {{.Rows}}">
     <div class="sm-frame" aria-hidden="true"></div>
     <figcaption class="sm-name">{{if .Href}}<a href="{{.Href}}">{{.Project}}</a>{{else}}{{.Project}}{{end}} <span>{{.Field}}</span></figcaption>
@@ -67,9 +67,38 @@ comes from: a Status set before it, or a person or an outside app. */}}
     {{- end}}
     {{- end}}
   </div>
-</figure>{{end}}
+</figure>{{end}}{{end}}
 <ul class="legend">
+  {{- if flows .}}
+  <li><svg width="28" height="10"><path class="edge" d="M0 5H22"/><path d="M28 5L21 1.5V8.5z" fill="#3a45c4"/></svg>{{t "state.ruled"}}</li>
+  <li><svg width="28" height="10"><path class="edge manual" d="M0 5H22"/><path d="M28 5L21 1.5V8.5z" fill="#a46a12"/></svg>{{t "state.manual"}}</li>{{end}}
   <li><svg width="28" height="10"><path class="edge" d="M28 5H6"/><path d="M0 5L7 1.5V8.5z" fill="#7b8494"/></svg>{{t "state.moves"}}</li>
   <li><span class="guard">[ ]</span>{{t "map.guard"}}</li>
   <li><span class="person"></span>{{t "state.outside"}}</li>
 </ul>{{end}}
+
+
+{{/* A Project's Status whose transitions it declares: the declared
+transitions laid out in two dimensions by flow.js, each with the rules that
+move an item along it, and the same in a list under it. */}}
+{{define "flow"}}<figure class="machine flow">
+  <figcaption class="sm-name">{{if .Href}}<a href="{{.Href}}">{{.Project}}</a>{{else}}{{.Project}}{{end}} <span>{{.Field}}</span></figcaption>
+  <div class="flow-scroll"><div class="flow-map" data-flow="{{.Flow.Index}}"></div></div>
+  {{- with .Flow.Apart}}
+  <p class="flow-apart">{{t "state.apart"}}{{range .}} <span class="sm-source tone-gray">{{.}}</span>{{end}}</p>{{end}}
+  <ol class="flow-edges">
+    {{- range .Flow.Edges}}
+    <li id="{{.ID}}">
+      <b>{{if .From}}{{range $i, $f := .From}}{{if $i}}{{t "list.sep"}}{{end}}{{$f}}{{end}}{{else}}{{t "state.entry"}}{{end}} → {{.To}}</b>
+      {{- range .Rules}}
+      <div class="sm-label">
+        <a href="{{.Href}}"{{with .Purpose}} title="{{.}}"{{end}}>{{.Rule}}</a>
+        <div class="sm-event"><span class="sm-trigger">{{.Trigger}}</span>{{with .Guard}}<span class="sm-guard" title="{{t "map.guard"}}"><span class="join">[</span>{{template "cond" .}}<span class="join">]</span></span>{{end}}</div>
+      </div>
+      {{- else}}
+      <div class="sm-label quiet">{{t "state.byhand"}}</div>
+      {{- end}}
+    </li>
+    {{- end}}
+  </ol>
+</figure>{{end}}

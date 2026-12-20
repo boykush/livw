@@ -35,5 +35,7 @@
 <script>window.LIVW = {{.Data}};</script>
 <script src="draw.js"></script>
 <script src="map.js"></script>
+{{- if flows .Machines}}
+<script src="flow.js"></script>{{end}}
 </body>
 </html>
