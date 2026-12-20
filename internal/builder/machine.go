@@ -59,6 +59,7 @@ type flowState struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	Tone        string `json:"tone"`
+	Undeclared  bool   `json:"undeclared,omitempty"`
 }
 
 type flowEdge struct {
@@ -74,7 +75,7 @@ type flowRule struct {
 }
 
 // mstate is one Status. Undeclared is one a rule sets that the Project does
-// not declare, which livw check reports.
+// not declare yet.
 type mstate struct {
 	Name, Description, Tone string
 	Row, Span               int
@@ -175,7 +176,17 @@ func edges(f declare.Field, states []mstate) (out []edge, apart []string) {
 			source[from] = true
 		}
 	}
-	for _, o := range f.Options {
+	options := slices.Clone(f.Options)
+	for _, s := range states {
+		if s.Undeclared && len(s.In) > 0 {
+			options = append(options, declare.Option{Name: s.Name})
+		}
+	}
+	order := map[string]int{}
+	for i, o := range options {
+		order[o.Name] = i
+	}
+	for _, o := range options {
 		froms := o.From
 		if len(froms) == 0 {
 			if !source[o.Name] && len(in[o.Name]) == 0 {
@@ -208,18 +219,20 @@ func edges(f declare.Field, states []mstate) (out []edge, apart []string) {
 				out[i].Rules = append(out[i].Rules, t)
 			}
 		}
-		out = append(out[:start], join(out[start:])...)
+		out = append(out[:start], join(out[start:], order)...)
 	}
 	return out, apart
 }
 
-// join makes one edge of the transitions from Statuses that the same rules
-// move, keeping the first one's place.
-func join(es []edge) []edge {
+// join makes one edge of the transitions from earlier Statuses that the same
+// rules move, keeping the first one's place. One back to an earlier Status
+// keeps its own.
+func join(es []edge, order map[string]int) []edge {
 	var out []edge
+	ahead := func(e edge) bool { return len(e.From) > 0 && order[e.From[0]] < order[e.To] }
 	for _, e := range es {
 		i := slices.IndexFunc(out, func(o edge) bool {
-			return len(o.From) > 0 && len(e.From) > 0 && len(e.Rules) > 0 && sameRules(o.Rules, e.Rules)
+			return ahead(o) && ahead(e) && len(e.Rules) > 0 && sameRules(o.Rules, e.Rules)
 		})
 		if i < 0 {
 			out = append(out, e)
@@ -237,10 +250,10 @@ func sameRules(a, b []transition) bool {
 func (f *flow) data(states []mstate) flowData {
 	d := flowData{States: []flowState{}, Edges: []flowEdge{}}
 	for _, s := range states {
-		if s.Undeclared || slices.Contains(f.Apart, s.Name) {
+		if slices.Contains(f.Apart, s.Name) || s.Undeclared && len(s.In) == 0 {
 			continue
 		}
-		d.States = append(d.States, flowState{s.Name, s.Description, s.Tone})
+		d.States = append(d.States, flowState{s.Name, s.Description, s.Tone, s.Undeclared})
 	}
 	for _, e := range f.Edges {
 		fe := flowEdge{ID: e.ID, From: e.From, To: e.To, Rules: []flowRule{}}
@@ -399,7 +412,7 @@ func (m *machine) state(name string) int {
 			return i
 		}
 	}
-	m.States = append(m.States, mstate{Name: name, Tone: "red", Undeclared: true})
+	m.States = append(m.States, mstate{Name: name, Tone: "gray", Undeclared: true})
 	return len(m.States) - 1
 }
 

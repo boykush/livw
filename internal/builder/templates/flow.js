@@ -5,7 +5,7 @@
 // it. A card leads to the transition in the list under the picture.
 (function () {
   var data = window.LIVW || {}, flows = data.flows || [], words = data.words || {};
-  var NW = 128, NH = 44, CW = 180, CH = 40, GAP = 4, LP = CW + 50, STEP = NW + CW + 40;
+  var NW = 128, NH = 44, CW = 180, LP = CW + 50, STEP = NW + CW + 40;
   var SVG = 'http://www.w3.org/2000/svg';
 
   function el(name, attrs, parent) {
@@ -33,7 +33,7 @@
     var K = one ? 1 : Math.max(2, Math.min(top + 1, Math.floor((W - LP - NW - 20) / STEP) + 1));
     var byRank = [];
     names.forEach(function (s) { (byRank[rank[s]] = byRank[rank[s]] || []).push(s); });
-    var pos = {}, y = 90, bottom = 0, left = one ? Math.round((W - NW) / 2) : LP;
+    var pos = {}, y = 170, bottom = 0, left = one ? Math.round((W - NW) / 2) : LP;
     for (var b = 0; b * K <= top; b++) {
       var stack = 1;
       for (var i = 0; i < K; i++) {
@@ -46,7 +46,7 @@
           bottom = Math.max(bottom, pos[s].y + NH);
         });
       }
-      y += stack * (NH + 70) - 70 + NH + 150;
+      y += stack * (NH + 70) - 70 + NH + 190;
     }
     var H = bottom + 110;
     var cx = function (s) { return pos[s].x + NW / 2; }, cy = function (s) { return pos[s].y + NH / 2; };
@@ -62,19 +62,21 @@
     });
     var lines = el('g', {}, svg), boxes = el('g', {}, svg);
 
-    function cards(e, mx, my) {
+    // above puts the cards over the point, not across it.
+    function cards(e, mx, my, above) {
       var rules = e.rules.length ? e.rules : [{ rule: words.hand, trigger: '' }];
-      var h = rules.length * (CH + GAP);
       var div = document.createElement('div');
       div.className = 'flow-cards';
       div.style.left = (mx - CW / 2) + 'px';
-      div.style.top = (my - h / 2) + 'px';
       div.style.width = CW + 'px';
       rules.forEach(function (r) {
         var a = document.createElement('a');
         a.href = '#' + e.id;
         a.className = e.rules.length ? 'ruled' : 'manual';
-        a.textContent = r.rule;
+        a.title = r.rule;
+        var b = document.createElement('b');
+        b.textContent = r.rule;
+        a.appendChild(b);
         if (r.trigger) {
           var i = document.createElement('i');
           i.textContent = r.trigger;
@@ -83,7 +85,8 @@
         div.appendChild(a);
       });
       host.appendChild(div);
-      return h;
+      var h = div.offsetHeight;
+      div.style.top = (above ? my - h - 8 : my - h / 2) + 'px';
     }
     function line(d, e, end) {
       var k = e.rules.length ? 'ruled' : 'manual';
@@ -99,8 +102,7 @@
         var dir = t.row % 2 ? 1 : -1, x0 = dir < 0 ? t.x - CW - 30 : t.x + NW + CW + 30;
         el('circle', { cx: x0, cy: cy(e.to), r: 7, 'class': 'flow-start' }, lines);
         line('M' + (x0 - 7 * dir) + ' ' + cy(e.to) + 'L' + (dir < 0 ? t.x - 2 : t.x + NW + 2) + ' ' + cy(e.to), e, true);
-        var n = Math.max(1, e.rules.length) * (CH + GAP);
-        cards(e, (x0 + (dir < 0 ? t.x : t.x + NW)) / 2, cy(e.to) - n / 2 - 14);
+        cards(e, (x0 + (dir < 0 ? t.x : t.x + NW)) / 2, cy(e.to), true);
         return;
       }
       if (e.from.length > 1) {
@@ -127,7 +129,7 @@
       } else if (!back && f.col === t.col && t.row === f.row + 1 && byRank[rank[s]].length === 1) {
         d = 'M' + cx(s) + ' ' + (f.y + NH) + 'L' + cx(e.to) + ' ' + (t.y - 2); mx = cx(s); my = (f.y + NH + t.y) / 2;
       } else if (f.row === t.row && f.y === t.y) {
-        var up = !back, yy = up ? f.y - 70 : f.y + NH + 70, y0 = up ? f.y : f.y + NH, y1 = up ? t.y - 2 : t.y + NH + 2;
+        var up = !back, yy = up ? f.y - 120 : f.y + NH + 90, y0 = up ? f.y : f.y + NH, y1 = up ? t.y - 2 : t.y + NH + 2;
         d = 'M' + cx(s) + ' ' + y0 + 'C' + cx(s) + ' ' + yy + ',' + cx(e.to) + ' ' + yy + ',' + cx(e.to) + ' ' + y1;
         mx = bezier(0.5, cx(s), cx(s), cx(e.to), cx(e.to)); my = bezier(0.5, y0, yy, yy, y1);
       } else {
@@ -144,11 +146,11 @@
 
     g.states.forEach(function (s) {
       var p = pos[s.name];
-      var box = el('g', { 'class': 'flow-state tone-' + s.tone }, boxes);
+      var box = el('g', { 'class': 'flow-state tone-' + s.tone + (s.undeclared ? ' undeclared' : '') }, boxes);
       el('rect', { x: p.x, y: p.y, width: NW, height: NH, rx: 10 }, box);
       var label = el('text', { x: p.x + NW / 2, y: p.y + NH / 2 + 5, 'text-anchor': 'middle' }, box);
       label.textContent = s.name;
-      if (s.description) el('title', {}, box).textContent = s.description;
+      if (s.description || s.undeclared) el('title', {}, box).textContent = s.undeclared ? words.undeclared : s.description;
     });
   }
 

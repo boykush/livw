@@ -1,6 +1,9 @@
 # Issue を計画する Project。Status はラベルを付けるのと同じルールが設定し、
 # ワークフローのきっかけにはならない。`livw apply` は各 option の id を保つので、大文字小文字の
 # 変更や色・並び順を変えても Issue の Status は外れない。
+#
+# from は、その Status へどの Status から移ってよいかを書く。書くかどうかは任意で、
+# 一部の Status だけに書いてもよい。どの遷移にも出てこない Status は、宣言するまで図の外に置かれる。
 owner: example-org # 例示用で、実在の Project ではない
 number: 1
 fields:
@@ -10,12 +13,17 @@ fields:
         color: gray
       - name: 返信待ち
         color: orange
+        from: [トリアージ中]
       - name: 未着手
         color: green
+        from: [トリアージ中, 返信待ち]
       - name: 作業中
         color: yellow
         description: 誰かが取りかかっている
+        from: [未着手]
       - name: レビュー中
         color: blue
+        from: [作業中]
       - name: 完了
         color: purple
+        from: [レビュー中]

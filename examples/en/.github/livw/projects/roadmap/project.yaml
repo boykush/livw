@@ -1,6 +1,10 @@
 # The Project the issues are planned on. Its Status is set by the same rules
 # that add the labels, and starts no workflow. `livw apply` keeps each option's id, so an issue keeps
 # its Status when an option is renamed in case, recoloured or moved.
+#
+# from names the Statuses an issue may move to an option from. It is optional,
+# and declared here for a part of the Status only: In review is in no
+# transition yet, so the lifecycle leaves it apart until one is declared.
 owner: example-org # illustrative: not a real Project
 number: 1
 fields:
@@ -10,12 +14,16 @@ fields:
         color: gray
       - name: Needs info
         color: orange
+        from: [Triage]
       - name: Todo
         color: green
+        from: [Triage, Needs info]
       - name: In progress
         color: yellow
         description: Someone is working on it
+        from: [Todo]
       - name: In review
         color: blue
       - name: Done
         color: purple
+        from: [In progress]

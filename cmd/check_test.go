@@ -54,6 +54,9 @@ func TestCheckOwners(t *testing.T) {
 	}
 }
 
+// What the declarations do not name yet is no failure: a Project, a field or
+// an option is declared a part at a time. A value known only when the workflow
+// runs is, as livw reads the Status from it.
 func TestCheckOptions(t *testing.T) {
 	src := `on:
   issues:
@@ -75,6 +78,8 @@ jobs:
           gh project item-edit 1 --owner o --url "$U" --field Status --value Doing
           # livw: Plans it on another Project.
           gh project item-edit 2 --owner o --url "$U" --field Status --value Todo
+          # livw: Moves it on.
+          gh project item-edit 1 --owner o --url "$U" --field Status --value "$NEXT"
 `
 	w, problems := workflow.Parse(".github/workflows/w.yml", []byte(src))
 	if len(problems) > 0 {
@@ -95,13 +100,13 @@ fields:
 		got = append(got, p.String())
 	}
 	want := []string{
-		`.github/workflows/w.yml:11: "Shipped" is not an option of Status in Project "roadmap": .github/livw/projects/roadmap/project.yaml declares Todo, In progress`,
-		`.github/workflows/w.yml:13: Project "roadmap" declares no field "Phase" in .github/livw/projects/roadmap/project.yaml`,
-		`.github/workflows/w.yml:15: Project "elsewhere" is not declared: there is no .github/livw/projects/elsewhere/project.yaml`,
-		`.github/workflows/w.yml:18: "Doing" is not an option of Status in Project "roadmap": .github/livw/projects/roadmap/project.yaml declares Todo, In progress`,
-		`.github/workflows/w.yml:20: Project 2 of o is not declared: no project.yaml under .github/livw/projects says owner: o, number: 2`,
+		`.github/workflows/w.yml:22: project "1", field "Status" and option "$NEXT" are to be written out, as livw reads the Status from them`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
+	}
+	// Without a declared Project, nothing is checked against one.
+	if got := checkOptions([]*workflow.Workflow{w}, nil); len(got) > 0 {
+		t.Errorf("undeclared: got %q", got)
 	}
 }

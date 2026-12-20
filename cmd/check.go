@@ -29,10 +29,11 @@ livw cannot read and no comment names, and every comment that fits no call.
 Where .github/livw/labels.yaml exists, also report its malformed entries and
 every label the workflows use that it does not declare. A declared label no
 workflow uses is a note, not a failure. Report the malformed entries of every
-Project declared under .github/livw/projects as well, and every option a rule
-sets (gh project item-edit --field … --value …, or an annotation
-livw[graphql updateProjectV2ItemFieldValue project=… field=… option=…]) that
-is not one its Project declares for that field. Where a Project declares
+Project declared under .github/livw/projects as well, and, where one is,
+every option a rule sets (gh project item-edit --field … --value …, or an
+annotation livw[…]) that is not written out. A Project, field or option the
+declarations do not name is no failure: they are declared a part at a time,
+and the lifecycle draws the Status of a declared Project alone. Where a Project declares
 which Status an item moves to from which (from: on its options), also report
 every rule that sets a Status on an issue coming from one it does not name.
 from is optional: a Project may declare the transitions of a part of its
@@ -159,10 +160,15 @@ func files(root string) []string {
 	return all
 }
 
-// checkOptions compares the option each annotation sets with the field its
-// Project declares. A value known only when the workflow runs cannot be.
+// checkOptions asks that the Project, field and option each call sets be
+// written out where any Project is declared, as livw reads a Status from them.
+// What the declarations do not name yet is no failure: a team declares its
+// Projects, and the Statuses in them, a part at a time.
 func checkOptions(flows []*workflow.Workflow, projects []declare.Project) []workflow.Problem {
 	var out []workflow.Problem
+	if len(projects) == 0 {
+		return nil
+	}
 	for _, w := range flows {
 		for _, j := range w.Jobs {
 			for _, s := range j.Steps {
@@ -175,7 +181,7 @@ func checkOptions(flows []*workflow.Workflow, projects []declare.Project) []work
 					if a.File != "" {
 						file = a.File
 					}
-					if msg := optionProblem(a.Op, option, projects); msg != "" {
+					if msg := optionProblem(a.Op, option); msg != "" {
 						out = append(out, workflow.Problem{File: file, Line: a.Line, Message: msg})
 					}
 				}
@@ -185,29 +191,10 @@ func checkOptions(flows []*workflow.Workflow, projects []declare.Project) []work
 	return out
 }
 
-func optionProblem(op catalog.Operation, option string, projects []declare.Project) string {
+func optionProblem(op catalog.Operation, option string) string {
 	project, field := op.Arg(catalog.Project), op.Field
 	if strings.Contains(op.Owner+project+field+option, "$") {
-		return fmt.Sprintf("project %q, field %q and option %q are to be written out, as livw checks them against the declarations", project, field, option)
-	}
-	p, ok := declare.ProjectOf(projects, op)
-	switch {
-	case !ok && op.Owner != "":
-		return fmt.Sprintf("Project %s of %s is not declared: no %s under %s says owner: %s, number: %s", project, op.Owner, declare.ProjectFile, filepath.ToSlash(declare.ProjectsDir), op.Owner, project)
-	case !ok:
-		return fmt.Sprintf("Project %q is not declared: there is no %s", project, filepath.ToSlash(filepath.Join(declare.ProjectsDir, project, declare.ProjectFile)))
-	}
-	project = p.Name
-	f, ok := p.Field(field)
-	if !ok {
-		return fmt.Sprintf("Project %q declares no field %q in %s", project, field, p.File)
-	}
-	if _, ok := f.Option(option); !ok {
-		var names []string
-		for _, o := range f.Options {
-			names = append(names, o.Name)
-		}
-		return fmt.Sprintf("%q is not an option of %s in Project %q: %s declares %s", option, field, project, p.File, strings.Join(names, ", "))
+		return fmt.Sprintf("project %q, field %q and option %q are to be written out, as livw reads the Status from them", project, field, option)
 	}
 	return ""
 }

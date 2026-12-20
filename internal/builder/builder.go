@@ -80,6 +80,9 @@ func (r *renderer) render() error {
 		"flows": func(ms []machine) bool {
 			return slices.ContainsFunc(ms, func(m machine) bool { return m.Flow != nil })
 		},
+		"plain": func(ms []machine) bool {
+			return slices.ContainsFunc(ms, func(m machine) bool { return m.Flow == nil })
+		},
 	}).ParseFS(files, "templates/*.html")
 	if err != nil {
 		return err
@@ -114,6 +117,18 @@ func (r *renderer) render() error {
 	if err := write("map.html", "map.html", lifecycle); err != nil {
 		return err
 	}
+	// A site with no declared Status has no page for it, nor one left behind.
+	if lifecycle.States {
+		status, err := r.status()
+		if err != nil {
+			return err
+		}
+		if err := write("status.html", "status.html", status); err != nil {
+			return err
+		}
+	} else if err := os.Remove(filepath.Join(r.out, "status.html")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	// The front page opens on the first rule, so the right pane is never bare.
 	home := ruleView{frame: lifecycle.frame}
 	if order := r.graph.InOrder(); len(order) > 0 {
@@ -145,6 +160,8 @@ type frame struct {
 	Items       []item
 	Facets      []facet
 	Home, Map   bool
+	// States says the site has a Status page, which Status says this is.
+	States, Status bool
 }
 
 // item is a rule in the list beside the page. Facets is JSON: the values it has
@@ -155,7 +172,7 @@ type item struct {
 }
 
 func (r *renderer) frame(root string, current *graph.Node) (frame, error) {
-	f := frame{Root: root, Title: r.cfg.Title}
+	f := frame{Root: root, Title: r.cfg.Title, States: len(r.machines()) > 0}
 	if f.Title == "" {
 		f.Title = r.source.Repo
 	}
@@ -218,8 +235,27 @@ type eventWords struct {
 type lifecycleView struct {
 	frame
 	Kinds, Starts, Flows, Owners []option
-	Machines                     []machine
 	Data                         template.JS
+}
+
+// statusView is the Status of each declared Project.
+type statusView struct {
+	frame
+	Machines []machine
+	Data     template.JS
+}
+
+func (r *renderer) status() (statusView, error) {
+	around, err := r.frame("", nil)
+	if err != nil {
+		return statusView{}, err
+	}
+	around.Status = true
+	v := statusView{frame: around}
+	var flows []flowData
+	v.Machines, flows = r.machinesAndFlows()
+	v.Data, err = script(map[string]any{"flows": flows, "words": r.words()})
+	return v, err
 }
 
 func (r *renderer) lifecycle() (lifecycleView, error) {
@@ -264,13 +300,7 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 		}
 		cards = append(cards, c)
 	}
-	var flows []flowData
-	v.Machines, flows = r.machinesAndFlows()
-	data := map[string]any{"rules": cards, "events": events, "words": r.words()}
-	if len(flows) > 0 {
-		data["flows"] = flows
-	}
-	v.Data, err = script(data)
+	v.Data, err = script(map[string]any{"rules": cards, "events": events, "words": r.words()})
 	return v, err
 }
 
@@ -285,6 +315,7 @@ func (r *renderer) words() map[string]string {
 	}
 	out["unsaid"] = i18n.T(r.cfg.Lang, "rule.unsaid")
 	out["hand"] = i18n.T(r.cfg.Lang, "state.hand")
+	out["undeclared"] = i18n.T(r.cfg.Lang, "state.undeclared")
 	return out
 }
 

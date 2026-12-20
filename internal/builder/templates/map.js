@@ -117,29 +117,9 @@
     drawGraph(g);
   }
 
-  // The Status of each Project is another view of the same rules, which the
-  // filters do not narrow.
-  var view = 'rules', buttons = Array.prototype.slice.call(document.querySelectorAll('.views button'));
-  function show(v) {
-    view = buttons.length && v === 'states' ? 'states' : 'rules';
-    document.querySelector('main.lifecycle').classList.toggle('states', view === 'states');
-    var states = document.getElementById('states-section');
-    if (states) states.hidden = view !== 'states';
-    buttons.forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-view') === view); });
-  }
-  buttons.forEach(function (b) {
-    b.addEventListener('click', function () {
-      show(b.getAttribute('data-view'));
-      // A map drawn while hidden has no size, so it is drawn again.
-      if (view === 'rules') apply();
-      save();
-    });
-  });
-
   // The filters live in the address, so a narrowed view can be sent to someone.
   function save() {
     var q = new URLSearchParams();
-    if (view === 'states') q.set('view', view);
     ['q', 'kind', 'on', 'flow', 'owner'].forEach(function (k) { if (field(k)) q.set(k, field(k)); });
     if (around) q.set('around', around);
     var s = q.toString();
@@ -149,7 +129,6 @@
   var query = new URLSearchParams(location.search);
   ['q', 'kind', 'on', 'flow', 'owner'].forEach(function (k) { if (query.get(k) && form.elements[k]) form.elements[k].value = query.get(k); });
   around = query.get('around') || '';
-  show(query.get('view'));
   form.addEventListener('input', function () { apply(); save(); });
   form.addEventListener('submit', function (e) { e.preventDefault(); });
   document.getElementById('clear').addEventListener('click', function () { form.reset(); around = ''; apply(); save(); });

@@ -7,8 +7,10 @@
 {{define "top"}}<header class="top">
   <a class="brand" href="{{.Root}}index.html">livw</a>
   <nav>
-    <a href="{{.Root}}index.html"{{if not .Map}} aria-current="page"{{end}}>{{t "nav.workflows"}}</a>
+    <a href="{{.Root}}index.html"{{if not (or .Map .Status)}} aria-current="page"{{end}}>{{t "nav.workflows"}}</a>
     <a href="{{.Root}}map.html"{{if .Map}} aria-current="page"{{end}}>{{t "nav.lifecycle"}}</a>
+    {{- if .States}}
+    <a href="{{.Root}}status.html"{{if .Status}} aria-current="page"{{end}}>{{t "nav.states"}}</a>{{end}}
   </nav>
   {{with .Title}}<span class="site">{{.}}</span>{{end}}
 </header>{{end}}
@@ -72,9 +74,11 @@ comes from: a Status set before it, or a person or an outside app. */}}
   {{- if flows .}}
   <li><svg width="28" height="10"><path class="edge" d="M0 5H22"/><path d="M28 5L21 1.5V8.5z" fill="#3a45c4"/></svg>{{t "state.ruled"}}</li>
   <li><svg width="28" height="10"><path class="edge manual" d="M0 5H22"/><path d="M28 5L21 1.5V8.5z" fill="#a46a12"/></svg>{{t "state.manual"}}</li>{{end}}
-  <li><svg width="28" height="10"><path class="edge" d="M28 5H6"/><path d="M0 5L7 1.5V8.5z" fill="#7b8494"/></svg>{{t "state.moves"}}</li>
+  {{- if plain .}}
+  <li><svg width="28" height="10"><path class="edge" d="M28 5H6"/><path d="M0 5L7 1.5V8.5z" fill="#7b8494"/></svg>{{t "state.moves"}}</li>{{end}}
   <li><span class="guard">[ ]</span>{{t "map.guard"}}</li>
-  <li><span class="person"></span>{{t "state.outside"}}</li>
+  {{- if plain .}}
+  <li><span class="person"></span>{{t "state.outside"}}</li>{{end}}
 </ul>{{end}}
 
 
