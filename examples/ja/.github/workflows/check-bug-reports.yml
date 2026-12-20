@@ -40,6 +40,15 @@ jobs:
         run: |
           # livw: 返信まで着手対象から外す。
           gh issue edit "$NUMBER" --add-label needs-info --remove-label triage
+      - name: 返信待ちにする
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          # livw: すべての Issue をロードマップに載せる。
+          gh project item-add 1 --owner example-org --url "$ISSUE_URL"
+          # livw: 誰の返事を待っているかをボードに示す。
+          gh project item-edit 1 --owner example-org --url "$ISSUE_URL" --field Status --value 返信待ち
 
   # 再現できるバグは、そのまま着手できる状態にする。
   accept:
@@ -63,3 +72,12 @@ jobs:
         run: |
           # livw: 再現済みのバグに追加の判断は不要。
           gh issue edit "$NUMBER" --add-label ready --remove-label triage
+      - name: 未着手にする
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          # livw: すべての Issue をロードマップに載せる。
+          gh project item-add 1 --owner example-org --url "$ISSUE_URL"
+          # livw: 着手できることをボードに示す。
+          gh project item-edit 1 --owner example-org --url "$ISSUE_URL" --field Status --value 未着手

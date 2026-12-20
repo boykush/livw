@@ -31,3 +31,12 @@ jobs:
 
           # livw: ブランチの命名をそろえる。
           gh issue develop "$NUMBER"
+      - name: 作業中にする
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          # livw: すべての Issue をロードマップに載せる。
+          gh project item-add 1 --owner example-org --url "$ISSUE_URL"
+          # livw: 作業中の Issue をボードに示す。
+          gh project item-edit 1 --owner example-org --url "$ISSUE_URL" --field Status --value 作業中

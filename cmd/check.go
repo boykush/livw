@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/boykush/livw/internal/catalog"
 	"github.com/boykush/livw/internal/codeowners"
 	"github.com/boykush/livw/internal/declare"
 	"github.com/boykush/livw/internal/graph"
@@ -27,7 +28,10 @@ livw cannot read and no comment names, and every comment that fits no call.
 Where .github/livw/labels.yaml exists, also report its malformed entries and
 every label the workflows use that it does not declare. A declared label no
 workflow uses is a note, not a failure. Report the malformed entries of every
-Project declared under .github/livw/projects as well.
+Project declared under .github/livw/projects as well, and every option a rule
+sets (gh project item-edit --field … --value …, or an annotation
+livw[graphql updateProjectV2ItemFieldValue project=… field=… option=…]) that
+is not one its Project declares for that field.
 
 Where a CODEOWNERS file exists, note every line GitHub skips and every
 pattern that matches no file.
@@ -47,6 +51,7 @@ Whether a purpose is still true is for a reader to say.`,
 			return err
 		}
 		problems = append(problems, found...)
+		problems = append(problems, checkOptions(flows, d.Projects)...)
 		var notes []string
 		if d.HasLabels {
 			missing, unused := checkLabels(flows, d.Labels)
@@ -142,4 +147,57 @@ func files(root string) []string {
 		return nil
 	})
 	return all
+}
+
+// checkOptions compares the option each annotation sets with the field its
+// Project declares. A value known only when the workflow runs cannot be.
+func checkOptions(flows []*workflow.Workflow, projects []declare.Project) []workflow.Problem {
+	var out []workflow.Problem
+	for _, w := range flows {
+		for _, j := range w.Jobs {
+			for _, s := range j.Steps {
+				for _, a := range s.Actions {
+					option := a.Op.Arg(catalog.Option)
+					if option == "" {
+						continue
+					}
+					file := w.File
+					if a.File != "" {
+						file = a.File
+					}
+					if msg := optionProblem(a.Op, option, projects); msg != "" {
+						out = append(out, workflow.Problem{File: file, Line: a.Line, Message: msg})
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+func optionProblem(op catalog.Operation, option string, projects []declare.Project) string {
+	project, field := op.Arg(catalog.Project), op.Field
+	if strings.Contains(op.Owner+project+field+option, "$") {
+		return fmt.Sprintf("project %q, field %q and option %q are to be written out, as livw checks them against the declarations", project, field, option)
+	}
+	p, ok := declare.ProjectOf(projects, op)
+	switch {
+	case !ok && op.Owner != "":
+		return fmt.Sprintf("Project %s of %s is not declared: no %s under %s says owner: %s, number: %s", project, op.Owner, declare.ProjectFile, filepath.ToSlash(declare.ProjectsDir), op.Owner, project)
+	case !ok:
+		return fmt.Sprintf("Project %q is not declared: there is no %s", project, filepath.ToSlash(filepath.Join(declare.ProjectsDir, project, declare.ProjectFile)))
+	}
+	project = p.Name
+	f, ok := p.Field(field)
+	if !ok {
+		return fmt.Sprintf("Project %q declares no field %q in %s", project, field, p.File)
+	}
+	if _, ok := f.Option(option); !ok {
+		var names []string
+		for _, o := range f.Options {
+			names = append(names, o.Name)
+		}
+		return fmt.Sprintf("%q is not an option of %s in Project %q: %s declares %s", option, field, project, p.File, strings.Join(names, ", "))
+	}
+	return ""
 }

@@ -26,3 +26,12 @@ jobs:
         run: |
           # livw: Tells unread issues apart.
           gh issue edit "$NUMBER" --add-label triage
+      - name: Show it as Triage
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          # livw: Keeps every issue on the roadmap.
+          gh project item-add 1 --owner example-org --url "$ISSUE_URL"
+          # livw: Shows on the board what nobody has read yet.
+          gh project item-edit 1 --owner example-org --url "$ISSUE_URL" --field Status --value Triage

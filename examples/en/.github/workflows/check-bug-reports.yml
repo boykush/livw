@@ -40,6 +40,15 @@ jobs:
         run: |
           # livw: Off the backlog until the reporter replies.
           gh issue edit "$NUMBER" --add-label needs-info --remove-label triage
+      - name: Show it as Needs info
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          # livw: Keeps every issue on the roadmap.
+          gh project item-add 1 --owner example-org --url "$ISSUE_URL"
+          # livw: Shows on the board who it waits on.
+          gh project item-edit 1 --owner example-org --url "$ISSUE_URL" --field Status --value "Needs info"
 
   # A bug anyone can reproduce is ready to be taken.
   accept:
@@ -63,3 +72,12 @@ jobs:
         run: |
           # livw: A reproduced bug needs no further decision.
           gh issue edit "$NUMBER" --add-label ready --remove-label triage
+      - name: Show it as Todo
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          # livw: Keeps every issue on the roadmap.
+          gh project item-add 1 --owner example-org --url "$ISSUE_URL"
+          # livw: Shows on the board what can be taken.
+          gh project item-edit 1 --owner example-org --url "$ISSUE_URL" --field Status --value Todo

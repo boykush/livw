@@ -32,6 +32,7 @@ const (
 	Unfield       Kind = "unfield"
 	Relate        Kind = "relate"
 	Project       Kind = "project"
+	Option        Kind = "option"
 	Branch        Kind = "branch"
 	Read          Kind = "read"
 )
@@ -62,7 +63,7 @@ type Spec struct {
 // Kinds describes every kind, in the order the filter offers them.
 var Kinds = []Kind{
 	Open, Label, Unlabel, Assign, Unassign, Comment, EditComment, DeleteComment,
-	Edit, Type, Untype, Milestone, Demilestone, Field, Unfield, Relate, Project, Branch,
+	Edit, Type, Untype, Milestone, Demilestone, Field, Unfield, Relate, Project, Option, Branch,
 	Pin, Unpin, Lock, Unlock, Transfer, Reopen, Close, Delete, Read,
 }
 
@@ -92,6 +93,7 @@ var specs = map[Kind]Spec{
 	Unfield:       {"issues.field_removed", Gray, false},
 	Relate:        {"", Gray, false},
 	Project:       {"", Gray, false},
+	Option:        {"", Gray, false},
 	Branch:        {"", Gray, false},
 	Read:          {"", Gray, false},
 }

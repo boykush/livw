@@ -26,3 +26,17 @@ jobs:
               title: `Docs: ${context.payload.issue.title}`,
               labels: ['docs'],
             });
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: 完了にする
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          # livw: すべての Issue をロードマップに載せる。
+          gh project item-add 1 --owner example-org --url "$ISSUE_URL"
+          # livw: 機能が完了したことをボードに示す。
+          gh project item-edit 1 --owner example-org --url "$ISSUE_URL" --field Status --value 完了

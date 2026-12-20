@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/boykush/livw/internal/catalog"
 	"github.com/boykush/livw/internal/github"
 	"github.com/boykush/livw/internal/workflow"
 	"gopkg.in/yaml.v3"
@@ -56,15 +58,52 @@ type Option struct {
 
 // StatusField is GitHub's own name for the field that says where an item
 // stands, which the lifecycle draws as a state machine.
-const StatusField = "Status"
+const StatusField = catalog.StatusField
 
 // Status is the Project's Status field, if it declares one.
-func (p Project) Status() (Field, bool) {
-	i := slices.IndexFunc(p.Fields, func(f Field) bool { return f.Name == StatusField })
+func (p Project) Status() (Field, bool) { return p.Field(StatusField) }
+
+// Field finds a declared field by its name.
+func (p Project) Field(name string) (Field, bool) {
+	i := slices.IndexFunc(p.Fields, func(f Field) bool { return f.Name == name })
 	if i < 0 {
 		return Field{}, false
 	}
 	return p.Fields[i], true
+}
+
+// Option finds an option by its name.
+func (f Field) Option(name string) (Option, bool) {
+	i := slices.IndexFunc(f.Options, func(o Option) bool { return o.Name == name })
+	if i < 0 {
+		return Option{}, false
+	}
+	return f.Options[i], true
+}
+
+// FindProject finds a declared Project by its folder.
+func FindProject(projects []Project, name string) (Project, bool) {
+	i := slices.IndexFunc(projects, func(p Project) bool { return p.Name == name })
+	if i < 0 {
+		return Project{}, false
+	}
+	return projects[i], true
+}
+
+// ProjectOf finds the declared Project an operation names: by its folder, as
+// an annotation does, or by its owner and number, as gh project does.
+func ProjectOf(projects []Project, op catalog.Operation) (Project, bool) {
+	name := op.Arg(catalog.Project)
+	if p, ok := FindProject(projects, name); ok {
+		return p, true
+	}
+	i := slices.IndexFunc(projects, func(p Project) bool {
+		return op.Owner != "" && strings.EqualFold(p.Owner, op.Owner) && strconv.Itoa(p.Number) == name
+	})
+	if i < 0 {
+		return Project{}, false
+	}
+	return projects[i], true
 }
 
 // ParseProject reads the declaration of a Project.

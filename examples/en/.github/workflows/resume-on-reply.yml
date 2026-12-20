@@ -30,3 +30,12 @@ jobs:
         run: |
           # livw: The wait is over, so anyone can take it.
           gh issue edit "$NUMBER" --add-label ready --remove-label needs-info
+      - name: Show it as Todo
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          # livw: Keeps every issue on the roadmap.
+          gh project item-add 1 --owner example-org --url "$ISSUE_URL"
+          # livw: Shows on the board that it can be taken again.
+          gh project item-edit 1 --owner example-org --url "$ISSUE_URL" --field Status --value Todo

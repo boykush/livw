@@ -23,9 +23,10 @@ func TestParse(t *testing.T) {
 		`graphql addLabelsToLabelable label=bug`:                                                          {{Kind: "label", Arg: "bug"}},
 		`gh project item-add 1 --owner boykush-org --url "$URL" --format json -q .id`:                     {{Kind: "project", Arg: "1"}},
 		`gh project item-edit --id "$I" --project-id "$P" --field-id "$F" --single-select-option-id "$O"`: {{Kind: "project"}},
-		`gh project item-edit 1 --owner o --url "$URL" --field Status --value Todo`:                       {{Kind: "project", Arg: "1"}},
+		`gh project item-edit 1 --owner o --url "$URL" --field Status --value Todo`:                       {{Kind: "project", Arg: "1"}, {Kind: "option", Arg: "Todo"}},
 		`gh project item-archive "$N" --owner=o --id x --undo`:                                            {{Kind: "project", Arg: "$N"}},
 		`graphql addSubIssue`: {{Kind: "relate"}},
+		`graphql updateProjectV2ItemFieldValue project=p field=Phase option="In review"`: {{Kind: "project", Arg: "p"}, {Kind: "option", Arg: "In review"}},
 	} {
 		op, err := catalog.Parse(text)
 		if err != nil {
@@ -41,6 +42,7 @@ func TestParseRefusesWhatItDoesNotKnow(t *testing.T) {
 		"", "label the issue", "gh issue frob", "gh issue edit", "gh issue edit --add-lable x", "gh issue close --reason",
 		"gh api -X POST repos/{owner}/{repo}/pulls", "gh api -X PATCH repos/o/r/issues/1", "gh api -X PATCH repos/o/r/issues/1 -f state=done",
 		"graphql frobIssue", "gh project item-add 1 --frob", "gh project list", "graphql closeIssue label=x", `gh issue close "`,
+		"graphql updateProjectV2ItemFieldValue project=p option=Todo", "graphql addProjectV2ItemById project=p field=Status option=Todo",
 	} {
 		if op, err := catalog.Parse(text); err == nil {
 			t.Errorf("%q was read as %v", text, op)
@@ -66,5 +68,12 @@ func TestEveryKindCanBeDrawn(t *testing.T) {
 				t.Errorf("no words for %s", name)
 			}
 		}
+	}
+}
+
+func TestTheFieldAnOptionSets(t *testing.T) {
+	op, err := catalog.Parse("graphql updateProjectV2ItemFieldValue project=p field=Status option=Todo")
+	if err != nil || op.Field != catalog.StatusField || op.Arg(catalog.Option) != "Todo" || op.Arg(catalog.Project) != "p" {
+		t.Errorf("got %+v, %v", op, err)
 	}
 }

@@ -31,3 +31,12 @@ jobs:
 
           # livw: Keeps branch names consistent.
           gh issue develop "$NUMBER"
+      - name: Show it as In progress
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          # livw: Keeps every issue on the roadmap.
+          gh project item-add 1 --owner example-org --url "$ISSUE_URL"
+          # livw: Shows on the board what is being worked on.
+          gh project item-edit 1 --owner example-org --url "$ISSUE_URL" --field Status --value "In progress"
