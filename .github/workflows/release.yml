@@ -1,10 +1,22 @@
 name: Release
 
-# 検証 starts it on a version's tag, once Tag CI has passed there and the
-# issues the tag brings are Verified. It has no push trigger: a tag is
-# released only after its checks.
+# Builds and publishes a version's tag. The Tag workflow calls it once Tag CI
+# has passed on the tag and the issues the tag brings are Verified. It has no
+# push trigger: a tag is released only after its checks. By hand, it publishes
+# the tag it is given.
 on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The version's tag to release, such as v0.3.0"
+        required: true
+        type: string
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "The version's tag to release, such as v0.3.0"
+        required: true
+        type: string
 
 # Least privilege by default; the job grants only what it needs.
 permissions: {}
@@ -12,8 +24,8 @@ permissions: {}
 jobs:
   goreleaser:
     name: goreleaser
-    # Started by hand, it releases only where it was started on a version's tag.
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Only a version's tag is released.
+    if: startsWith(inputs.tag, 'v')
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the GitHub Release and upload assets
@@ -23,6 +35,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ inputs.tag }}
           fetch-depth: 0 # full history and tags for the release changelog
           persist-credentials: false
 
@@ -41,7 +54,7 @@ jobs:
       # every check here passing on the new.
       - name: Verify the proxy serves this tag's commit
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           module=$(go list -m)
@@ -57,6 +70,8 @@ jobs:
         run: goreleaser release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The run's ref is main where the Tag workflow calls it: name the tag.
+          GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
 
       # Sigstore-signed build provenance for every artifact, verifiable with
       # `gh attestation verify <artifact> --repo boykush/livw`.
