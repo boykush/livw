@@ -410,7 +410,6 @@ func (r *renderer) doing(e catalog.Effect) doing {
 type act struct {
 	If      *condition `json:"if,omitempty"`
 	Purpose string     `json:"purpose,omitempty"`
-	Raw     string     `json:"raw"`
 	Href    string     `json:"href,omitempty"`
 	Unsaid  bool       `json:"unsaid,omitempty"`
 	Does    []doing    `json:"does"`
@@ -463,7 +462,7 @@ func (r *renderer) acts(file string, n *graph.Node) []act {
 	var out []act
 	for _, s := range j.Steps {
 		for _, a := range s.Actions {
-			av := act{If: r.condition(s.If), Purpose: a.Purpose, Raw: a.Raw, Unsaid: a.Writes() && a.Purpose == "", Does: r.does(a)}
+			av := act{If: r.condition(s.If), Purpose: a.Purpose, Unsaid: a.Writes() && a.Purpose == "", Does: r.does(a)}
 			href := file
 			if a.File != "" {
 				href = r.source.file(a.File)

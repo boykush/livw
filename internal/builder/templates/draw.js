@@ -43,15 +43,18 @@
       pills.append(pill);
     });
     row.append(pills);
-    if (a.purpose) row.append(el('p', '', a.purpose));
-    else if (a.unsaid) row.append(el('p', 'quiet', words.unsaid));
+    var say = a.purpose || (a.unsaid ? words.unsaid : '');
+    if (say) {
+      var p = el('p', a.purpose ? '' : 'quiet');
+      var text = el(a.href ? 'a' : 'span', 'said', say);
+      if (a.href) text.href = a.href;
+      p.append(text);
+      row.append(p);
+    }
     if (a.if) row.append(cond(a.if));
     [['stops', 'stops'], ['unsure', 'quiet']].forEach(function (n) {
       if (a[n[0]]) row.append(el('p', n[1], [n[0] === 'stops' ? words.stops : words.unknown].concat(a[n[0]]).join('\n')));
     });
-    var call = el(a.href ? 'a' : 'code', 'call', a.raw);
-    if (a.href) call.href = a.href;
-    row.append(call);
     return row;
   }
 
