@@ -21,7 +21,14 @@ type Port struct {
 	Arg   string `json:"arg,omitempty"` // the label, where the workflow names one
 	// Kinds are the kinds of issue this can happen for, Any included.
 	Kinds []string `json:"kinds"`
+	// push marks a pull request's merge read from the push to the default
+	// branch: the event the workflow sees is the push.
+	push bool
 }
+
+// merged is where a pull request's merge is drawn, whether a rule starts on its
+// closing and tests that it was merged or on the push of the merge.
+const merged = "pull_request.closed"
 
 // ID names the state a port stands for, shared by every workflow touching it.
 func (p Port) ID() string {
@@ -324,6 +331,10 @@ func eachSet(labels []string, try func(map[string]bool) bool) bool {
 func ports(w *workflow.Workflow, j *workflow.Job) []Port {
 	var out []Port
 	for _, t := range w.Triggers {
+		if t.Merge {
+			out = append(out, Port{Event: merged, push: true})
+			continue
+		}
 		if _, ok := catalog.Events[t.Event]; !ok {
 			out = append(out, Port{Event: t.Event})
 			continue
@@ -468,6 +479,9 @@ type env struct {
 
 func (e *env) Lookup(path string) expr.Value {
 	event, action, _ := strings.Cut(e.start.Event, ".")
+	if e.start.push {
+		event, action = "push", ""
+	}
 	switch path {
 	case "github.event_name":
 		return expr.Str(event)

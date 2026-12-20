@@ -36,7 +36,26 @@ type Trigger struct {
 	Event string
 	Types []string // empty when the workflow names none
 	Crons []string
+	// Branches are those a push names, and Tags says it names tags as well.
+	Branches []string
+	Tags     bool
+	// Merge marks a push to the default branch alone, read as the merge of a
+	// pull request: see ReadMerges.
+	Merge bool
 	Line  int
+}
+
+// ReadMerges marks every push that names the default branch alone, and no tags,
+// as the merge of a pull request into it. A rule that has to act where the ref
+// is the default branch starts on that push instead of the pull request's
+// closing, and it stands for the same step of an issue's life.
+func ReadMerges(flows []*Workflow, branch string) {
+	for _, w := range flows {
+		for i, t := range w.Triggers {
+			w.Triggers[i].Merge = t.Event == "push" && !t.Tags && len(t.Branches) > 0 &&
+				!slices.ContainsFunc(t.Branches, func(b string) bool { return b != branch })
+		}
+	}
 }
 
 // Job is one job. Conds gathers its own condition and those of the jobs it waits
@@ -206,7 +225,7 @@ var topName = regexp.MustCompile(`^(name|"name"|'name')\s*:`)
 // AboutIssues says whether the workflow starts on an issue or changes one.
 func (w *Workflow) AboutIssues() bool {
 	for _, t := range w.Triggers {
-		if _, ok := catalog.Events[t.Event]; ok {
+		if _, ok := catalog.Events[t.Event]; ok || t.Merge {
 			return true
 		}
 	}
@@ -283,6 +302,10 @@ func (r *reader) triggers(on *yaml.Node) []Trigger {
 	case yaml.MappingNode:
 		for event, n := range pairs(on) {
 			t := Trigger{Event: event.Value, Line: event.Line, Types: strs(get(n, "types"))}
+			if event.Value == "push" {
+				t.Branches = strs(get(n, "branches"))
+				t.Tags = get(n, "tags") != nil || get(n, "tags-ignore") != nil
+			}
 			if event.Value == "schedule" {
 				for _, c := range n.Content {
 					if cron := get(c, "cron"); cron != nil {

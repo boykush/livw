@@ -506,3 +506,44 @@ func TestStatusAsAStateMachine(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// A push to the default branch alone starts a rule on a pull request's merge:
+// its list says so, and so does its guard.
+func TestPushToTheDefaultBranchReadsAsAMerge(t *testing.T) {
+	root, out := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, workflow.Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const src = "# livw: enabled\nname: Merged\non:\n  push:\n    branches: [trunk]\njobs:\n  a:\n    steps:\n      - run: |\n          # livw: Marks it merged.\n          gh issue edit 1 --add-label merged\n"
+	if err := os.WriteFile(filepath.Join(dir, "a.yml"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for conf, want := range map[string][]string{
+		"default-branch: trunk\n":           {`"event":"pull_request.closed"`, `"starts":["PR merged"]`, `"guard":"PR merged"`},
+		"lang: ja\ndefault-branch: trunk\n": {`"starts":["PR マージ"]`, `"guard":"PR のマージ"`},
+		"":                                  {`"event":"push"`, `"starts":["push"]`},
+	} {
+		if err := os.WriteFile(filepath.Join(root, config.File), []byte(conf), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := (&Builder{Root: root, OutDir: out}).Build(); err != nil {
+			t.Fatal(err)
+		}
+		html, err := os.ReadFile(filepath.Join(out, "map.html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range want {
+			if !strings.Contains(string(html), part) {
+				t.Errorf("%q: no %s in the lifecycle", conf, part)
+			}
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, config.File), []byte("default-branch: ''\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&Builder{Root: root, OutDir: out}).Build(); err == nil || !strings.Contains(err.Error(), "default-branch") {
+		t.Errorf("an empty default branch built: %v", err)
+	}
+}
