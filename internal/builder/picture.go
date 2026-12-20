@@ -157,6 +157,10 @@ func (r *renderer) state(port graph.Port) box {
 		if port.Event == "issues.labeled" {
 			b.Small = ""
 		}
+		// A run is the workflow's, said in one: "Release completed".
+		if typ, ok := strings.CutPrefix(port.Event, "workflow_run."); ok {
+			b.Title, b.Small = i18n.T(r.cfg.Lang, "run."+typ, port.Arg), ""
+		}
 	}
 	return b
 }

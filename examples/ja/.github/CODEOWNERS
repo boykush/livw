@@ -6,6 +6,7 @@
 /.github/workflows/check-bug-reports.yml @example-org/triage @octocat
 /.github/workflows/*-features.yml        @example-org/product
 /.github/workflows/document-features.yml @example-org/docs docs@example.com
+/.github/workflows/*-deploys.yml         @example-org/platform
 
 # ワークフローが使うラベルと Project。
 /.github/livw/                           @example-org/platform

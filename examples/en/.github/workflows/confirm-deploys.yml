@@ -1,0 +1,29 @@
+# livw: enabled
+name: Confirm deploys
+
+# Marks the issues a deploy carried once it is in production.
+on:
+  workflow_run:
+    workflows: [Deploy]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  # Production is where a change reaches the people who asked for it.
+  deployed:
+    name: When the deploy succeeds, mark the issues it carried deployed
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Mark them deployed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for n in $(gh issue list --state closed --label deploying --json number --jq '.[].number'); do
+            # livw: Shows the change is in production.
+            gh issue edit "$n" --remove-label deploying --add-label deployed
+          done

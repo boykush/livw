@@ -31,3 +31,9 @@
 - name: in-progress
   color: 1d76db
   description: 誰かが取り組んでいる
+- name: deploying
+  color: bfdadc
+  description: main では済み、本番に向かっている
+- name: deployed
+  color: 0e8a16
+  description: 本番に出た

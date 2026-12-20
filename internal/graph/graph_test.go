@@ -113,3 +113,51 @@ jobs:
 		t.Errorf("a merge is drawn in two places: %+v", g.Nodes)
 	}
 }
+
+// A rule waiting for the end of a workflow's run follows the rule that starts
+// it. A job that starts it but does nothing to an issue is no rule, so the
+// rules that need it raise the run's end in its place, and with no such rule,
+// the rules the workflow starts with.
+func TestStartingAWorkflowLeadsToTheRuleWaitingForIt(t *testing.T) {
+	const act = `
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          # livw: Marks it.
+          gh issue edit "$N" --add-label %s
+`
+	waiting, problems := workflow.Parse("verified.yml", []byte(`on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+jobs:
+  verified:`+fmt.Sprintf(act, "verified")))
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	start := "      - run: gh workflow run Release\n"
+	for name, src := range map[string]string{
+		"needs": "on: workflow_dispatch\njobs:\n  tag:\n    runs-on: ubuntu-latest\n    steps:\n" + start +
+			"  staging:\n    needs: tag" + fmt.Sprintf(act, "staging") + "  other:" + fmt.Sprintf(act, "other"),
+		"itself": "on: workflow_dispatch\njobs:\n  staging:" + fmt.Sprintf(act, "staging") + start +
+			"  other:" + fmt.Sprintf(act, "other"),
+		"apart": "on: workflow_dispatch\njobs:\n  tag:\n    runs-on: ubuntu-latest\n    steps:\n" + start +
+			"  staging:" + fmt.Sprintf(act, "staging") + "  then:\n    needs: staging" + fmt.Sprintf(act, "then"),
+	} {
+		w, problems := workflow.Parse("tag.yml", []byte(src))
+		if len(problems) > 0 {
+			t.Fatal(problems)
+		}
+		g := Build([]*workflow.Workflow{w, waiting}, config.Kinds{})
+		var by []string
+		for _, l := range g.Before(g.Nodes[len(g.Nodes)-1].In[0]) {
+			by = append(by, l.Node.Key)
+			if l.Starts != StartsYes {
+				t.Errorf("%s: %s may not start it", name, l.Node.Key)
+			}
+		}
+		if !slices.Equal(by, []string{"tag.staging"}) {
+			t.Errorf("%s: led to by %v", name, by)
+		}
+	}
+}

@@ -839,3 +839,49 @@ func TestStrays(t *testing.T) {
 		t.Errorf("got %q, want %q", lines, want)
 	}
 }
+
+// A rule waiting for a run of a workflow livw does not read starts on that
+// run's end, said with the workflow's name, and follows the rule whose
+// workflow starts it.
+func TestARunLeadsOn(t *testing.T) {
+	root, out := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, workflow.Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, src := range map[string]string{
+		"tag.yml": "# livw: enabled\nname: Tag\non: workflow_dispatch\njobs:\n  tag:\n    steps:\n      - run: gh workflow run release.yml\n" +
+			"  staging:\n    needs: tag\n    steps:\n      - run: |\n          # livw: Staged.\n          gh issue edit 1 --add-label staging\n",
+		"release.yml": "name: Release\non: workflow_dispatch\njobs: {}\n",
+		"verified.yml": "# livw: enabled\nname: Verified\non:\n  workflow_run:\n    workflows: [Release]\n    types: [completed]\n" +
+			"jobs:\n  verified:\n    steps:\n      - run: |\n          # livw: Verified.\n          gh issue edit 1 --add-label verified\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for conf, want := range map[string]string{"": "Release completed", "lang: ja\n": "Release の完了"} {
+		if err := os.WriteFile(filepath.Join(root, config.File), []byte(conf), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := (&Builder{Root: root, OutDir: out}).Build(); err != nil {
+			t.Fatal(err)
+		}
+		lifecycle, err := os.ReadFile(filepath.Join(out, "map.html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(lifecycle), `"starts":["`+want+`"]`) {
+			t.Errorf("%q: the list does not start it on %s", conf, want)
+		}
+		page, err := os.ReadFile(filepath.Join(out, "rule", "verified.verified.html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range []string{`"title":"` + want + `"`, `"id":"before tag.staging"`} {
+			if !strings.Contains(string(page), part) {
+				t.Errorf("%q: no %s on the rule's page", conf, part)
+			}
+		}
+	}
+}

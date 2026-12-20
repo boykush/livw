@@ -1,0 +1,41 @@
+# livw: enabled
+name: Start deploys
+
+# Deploys main by hand, and marks the closed issues the deploy carries.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # The deploy itself is Deploy's. This job does nothing to an issue, so it is
+  # no rule: the rule that needs it stands for it in the lifecycle.
+  deploy:
+    name: Start the deploy
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start Deploy on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run deploy.yml --ref main
+
+  # A closed issue is done in main, and not yet in production.
+  deploying:
+    name: When a deploy is started by hand, mark the completed issues not yet deployed
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Mark them deploying
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for n in $(gh issue list --state closed --search "reason:completed -label:deployed -label:deploying" --json number --jq '.[].number'); do
+            # livw: Shows the change is on its way to production.
+            gh issue edit "$n" --add-label deploying
+          done

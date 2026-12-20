@@ -388,3 +388,65 @@ jobs:
 		t.Errorf("the env's Status is not filled in: %+v", a.Op)
 	}
 }
+
+// gh workflow run starts another workflow, named by its file or its name. Load
+// gives each the name a workflow_run waits for, whether livw reads that
+// workflow or not.
+func TestDispatchesAreNamed(t *testing.T) {
+	for args, want := range map[string]string{
+		"gh workflow run release.yml --ref v1":            "release.yml",
+		"gh workflow run --ref=v1 Release":                "Release",
+		"gh workflow run -f version=v1 -R $GH_REPO build": "build",
+		"gh workflow run -R other/repo release.yml":       "",
+		"gh workflow run $WORKFLOW":                       "",
+		"gh workflow list":                                "",
+	} {
+		got, ok := dispatched(strings.Fields(args))
+		if got != want || ok != (want != "") {
+			t.Errorf("%s: got %q, %v", args, got, ok)
+		}
+	}
+
+	root := t.TempDir()
+	dir := filepath.Join(root, Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"tag.yml": "# livw: enabled\nname: Tag\non: workflow_dispatch\njobs:\n  a:\n    steps:\n      - run: |\n" +
+			"          gh workflow run release.yml --ref \"$VERSION\"\n          gh workflow run Deploy\n          gh workflow run unnamed.yml\n",
+		"release.yml": "name: Release\non: workflow_dispatch\njobs: {}\n",
+		"unnamed.yml": "on: workflow_dispatch\njobs: {}\n",
+		"done.yml":    "# livw: enabled\nname: Done\non:\n  workflow_run:\n    workflows: [Release]\n    types: [completed]\njobs: {}\n",
+	}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flows, problems, err := Load(root)
+	if err != nil || len(problems) > 0 {
+		t.Fatal(err, problems)
+	}
+	for _, w := range flows {
+		switch w.Key {
+		case "tag":
+			var got []string
+			for _, d := range w.Jobs[0].Dispatches() {
+				got = append(got, d.Workflow)
+			}
+			if want := []string{"Release", "Deploy", ".github/workflows/unnamed.yml"}; !slices.Equal(got, want) {
+				t.Errorf("starts %v, want %v", got, want)
+			}
+		case "done":
+			if tr := w.Triggers[0]; !slices.Equal(tr.Workflows, []string{"Release"}) || !slices.Equal(tr.Types, []string{"completed"}) {
+				t.Errorf("waits for %+v", tr)
+			}
+		}
+	}
+
+	_, problems = Parse("w.yml", []byte("on:\n  workflow_run:\n    workflows: [X]\n    types: [finished]\njobs: {}\n"))
+	if len(problems) != 1 || !problems[0].Fatal {
+		t.Errorf("an unknown activity of workflow_run: %v", problems)
+	}
+}

@@ -1,0 +1,29 @@
+# livw: enabled
+name: デプロイの確認
+
+# デプロイが本番に出たら、それで出た Issue に印を付ける。
+on:
+  workflow_run:
+    workflows: [Deploy]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  # 本番に出て、はじめて頼んだ人に変更が届く。
+  deployed:
+    name: デプロイが成功したら、それで出た Issue をデプロイ済みにする
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: デプロイ済みにする
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for n in $(gh issue list --state closed --label deploying --json number --jq '.[].number'); do
+            # livw: 変更が本番に出たことを示す。
+            gh issue edit "$n" --remove-label deploying --add-label deployed
+          done
