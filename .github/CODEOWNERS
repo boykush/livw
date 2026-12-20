@@ -1,2 +1,11 @@
-# Every pull request asks the owner for review, Claude's included.
+# livw itself is implemented by AI: the owner reviews each of its changes.
 * @boykush
+
+# This repository's rules: the workflows, the labels and Projects they rely
+# on, this file and the guide for agents. The owner changes them in pull
+# requests of their own, so no owner: GitHub asks no one to review the
+# author's own change. AGENTS.md says who writes what.
+/.github/workflows/
+/.github/livw/
+/.github/CODEOWNERS
+/AGENTS.md
