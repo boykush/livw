@@ -1,22 +1,21 @@
 name: Tag CI
 
-# CI's checks on a version's tag, before it is released. The Tag workflow
-# starts it on the tag it made, as a tag made with GITHUB_TOKEN starts no push
-# workflow; a tag pushed by hand starts it itself. Once it passes, 検証 marks
-# the issues the tag brings Verified and starts the Release.
+# CI's checks on a version's tag, before it is released. The Tag workflow calls
+# it on the tag it made, so what follows waits for it with needs: a run that
+# GITHUB_TOKEN starts would start no workflow_run.
 on:
-  push:
-    tags:
-      - "v*"
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The version's tag to check, such as v0.3.0"
+        required: true
+        type: string
 
 permissions: {}
 
 jobs:
   check:
     name: check
-    # Started by hand, it checks only where it was started on a version's tag.
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout
@@ -24,6 +23,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
 
       # Same toolchain source of truth as CI (.mise.toml). Cache is disabled, as
