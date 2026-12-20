@@ -41,5 +41,11 @@ jobs:
         run: |
           # livw: 状態を導く Project に載せる。
           gh project item-add 1 --owner boykush-org --url "$ISSUE_URL"
-          # livw: 着手前とする。
-          gh project item-edit 1 --owner boykush-org --url "$ISSUE_URL" --field Status --value Backlog
+          # item-edit finds the item through the issue, which lists it only a few
+          # seconds after item-add: try again, then fail.
+          for try in 1 2 3 4 5; do
+            # livw: 着手前とする。
+            gh project item-edit 1 --owner boykush-org --url "$ISSUE_URL" --field Status --value Backlog && break
+            if [ "$try" = 5 ]; then exit 1; fi
+            sleep 3
+          done
