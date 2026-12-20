@@ -388,10 +388,10 @@ type act struct {
 
 type ruleView struct {
 	frame
-	Key, Flow, Name, Purpose, File, Href string
-	Owners                               []owner
-	Relies                               []owned
-	Data                                 template.JS
+	Key, Name, Purpose, File, Href string
+	Owners                         []owner
+	Relies                         []owned
+	Data                           template.JS
 }
 
 func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
@@ -401,7 +401,7 @@ func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
 		return ruleView{}, err
 	}
 	file := r.source.file(w.File)
-	v := ruleView{frame: around, Key: n.Key, Flow: w.Key, Name: j.Name, Purpose: j.Purpose, File: filepath.Base(w.File), Href: file,
+	v := ruleView{frame: around, Key: n.Key, Name: j.Name, Purpose: j.Purpose, File: filepath.Base(w.File), Href: file,
 		Owners: r.ownersOf(w.File), Relies: r.relies(n)}
 	if file != "" {
 		v.Href = file + "#L" + strconv.Itoa(j.Line)

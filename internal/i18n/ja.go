@@ -34,8 +34,6 @@ var ja = map[string]string{
 	"part.if":          "条件",
 	"part.then":        "アクション",
 	"list.sep":         "・",
-	"rule.map":         "ライフサイクルで開く",
-	"rule.flow":        "ワークフローで開く",
 	"rule.unsaid":      "目的の記載なし",
 	"rule.owners":      "オーナー",
 	"owns.labels":      "ラベルのオーナー",
