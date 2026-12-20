@@ -4,7 +4,7 @@ golangci-lint = "2.16.0"
 # The workflows set a Project's Status by name with gh project item-edit,
 # which older gh lacks: they install this one, not the runner's, so a
 # local run behaves as theirs.
-gh = "2.106.1"
+gh = "2.108.0"
 goreleaser = "2.20.5"
 
 [tasks.fmt]
