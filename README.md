@@ -13,7 +13,7 @@ livw reads a workflow only when its file asks for it, with a line `# livw: enabl
 name: Triage
 ```
 
-This is a prototype. It follows `issues` and `issue_comment`.
+This is a prototype. It follows `issues` and `issue_comment`, and `pull_request` as what carries an issue's work. A `push` whose `branches` name the default branch alone, and no `tags`, is read as a pull request's merge, drawn where a rule on `pull_request: closed` that tests `github.event.pull_request.merged` is: a rule that needs its ref to be the default branch, as a GitHub App's token can, starts there. The default branch is `main`, or what `default-branch` names in `livw.yaml`.
 
 ```bash
 # livw: Tells unread issues apart.
@@ -83,8 +83,8 @@ The workflows are read; the resources they rely on on GitHub are declared beside
 Each Project has a folder `.github/livw/projects/<name>/`, and its `project.yaml` declares the options of the Project's single-select fields, such as Status. livw reads only that file, so a README or anything else can sit beside it. A Status is state the workflows derive and set; unlike a label, no rule starts on it.
 
 ```yaml
-owner: boykush # the user or organization the Project belongs to
-number: 6 # as in its URL
+owner: boykush-org # the user or organization the Project belongs to
+number: 1 # as in its URL
 fields:
   Status:
     options: # in the order the Project shows them
@@ -131,6 +131,7 @@ On the lifecycle page, Status shows each declared Project as a state machine, af
 - A value is known when the script or an `env:` writes it out. Nothing is run to find one.
 - A cron livw has no sure words for, such as one that names a month, is shown as written. A zone that changes its clocks has no one local time for a cron, so its times stay in UTC.
 - Conditions are read from `if:`. A branch inside a script is not.
+- A `push` to any other branch, of tags, or with no `branches`, is drawn as a push. livw does not ask git or GitHub which branch is the default: `default-branch` in `livw.yaml` says so where it is not `main`.
 
 ## License
 

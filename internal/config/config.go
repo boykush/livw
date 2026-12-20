@@ -27,6 +27,9 @@ type Config struct {
 	// Timezone names the zone a schedule's times are shown in, as in
 	// Asia/Tokyo. GitHub runs a cron in UTC, which is what an empty one shows.
 	Timezone string `yaml:"timezone"`
+	// DefaultBranch is the branch pull requests merge into, main unless said.
+	// A push to it alone is read as a pull request's merge.
+	DefaultBranch string `yaml:"default-branch"`
 	// Zone is Timezone looked up, and nil for UTC.
 	Zone *time.Location `yaml:"-"`
 }
@@ -41,7 +44,7 @@ type Kinds struct {
 
 // Load reads the config at path. A missing file is every default.
 func Load(path string) (Config, error) {
-	cfg := Config{Lang: i18n.Default}
+	cfg := Config{Lang: i18n.Default, DefaultBranch: "main"}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return cfg, nil
@@ -56,6 +59,9 @@ func Load(path string) (Config, error) {
 	}
 	if !i18n.Supported(cfg.Lang) {
 		return cfg, fmt.Errorf("%s: lang %q is not one of %s", path, cfg.Lang, i18n.List())
+	}
+	if cfg.DefaultBranch == "" {
+		return cfg, fmt.Errorf("%s: default-branch is empty: name the branch pull requests merge into, or leave it out for main", path)
 	}
 	if cfg.Timezone != "" {
 		if cfg.Zone, err = time.LoadLocation(cfg.Timezone); err != nil {

@@ -1,3 +1,4 @@
+# livw: enabled
 name: Tag
 
 # Tags the head of main as a release and starts the Release workflow on the tag.
@@ -17,9 +18,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # どの版を出すかは owner が決める。
   tag:
-    name: tag
+    name: 版を指定して手で動かしたら、main の先頭にタグを付けてリリースを始める
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ github.sha }}
     permissions:
       contents: write # create the tag
       actions: write # start the Release workflow
@@ -56,3 +60,84 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
         run: gh workflow run release.yml --ref "$VERSION"
+
+  # ステージングに出た段階を Issue に残す。検証は、その先の段階。
+  staging:
+    name: タグを付けたら、前のタグからの差分の Issue に release/staging を付け、Staging にする
+    needs: tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # compare the tags, and checkout for the gh version .mise.toml pins
+      id-token: write # sign the App's token through KMS
+      issues: write # label the issues
+      pull-requests: read # read which pull requests the commits came in by, and the issues they close
+    steps:
+      - name: Label the issues the release brings
+        id: issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ needs.tag.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # The release before this one: the highest version tag below it. The first release has none.
+          prev=$(gh api "repos/$GH_REPO/tags?per_page=100" --jq '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            | { cat; echo "$VERSION"; } | sort -uV | grep -B1 -x "$VERSION" | grep -vx "$VERSION" || true)
+          if [ -z "$prev" ]; then echo "no release before $VERSION"; exit 0; fi
+          # Each commit since then, merge commits included, names the pull request it came in by.
+          prs=$(for sha in $(gh api "repos/$GH_REPO/compare/$prev...$SHA" --jq '.commits[].sha'); do
+            gh api "repos/$GH_REPO/commits/$sha/pulls" --jq '.[] | select(.merged_at != null) | .number'
+          done | sort -un)
+          refs=""
+          for pr in $prs; do
+            # Closes owner/repo#N links an issue elsewhere, whose number means another issue here.
+            refs+=$(gh pr view "$pr" --json closingIssuesReferences --jq '.closingIssuesReferences[]
+              | select(.repository.owner.login + "/" + .repository.name == env.GH_REPO)')
+          done
+          for n in $(jq -r .number <<< "$refs" | sort -un); do
+            # livw: ステージングに出たことを残す。
+            gh issue edit "$n" --add-label release/staging
+          done
+          echo "urls=$(jq -r .url <<< "$refs" | sort -u | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+
+      - if: steps.issues.outputs.urls != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # gh as .mise.toml pins it, not the runner's, for gh project.
+      - if: steps.issues.outputs.urls != ''
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: gh
+          cache: false # a run that writes to GitHub builds from nothing a cache could carry in
+
+      # GITHUB_TOKEN reaches no Project; this App reaches only boykush-org's.
+      - if: steps.issues.outputs.urls != ''
+        id: token
+        uses: boykush/workflows/.github/actions/github-app-token@7b40b64cc95e385d3702c1ed8334a8d6b8591e92 # v1.4.0
+        with:
+          app: boykush-projects
+          owner: boykush-org
+          permission-organization-projects: write
+
+      - name: Set the issues the release brings to Staging on the Project
+        if: steps.issues.outputs.urls != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ISSUE_URLS: ${{ steps.issues.outputs.urls }}
+        run: |
+          set -euo pipefail
+          project=$(gh project view 1 --owner boykush-org --format json --jq .id)
+          read -r field option < <(gh project field-list 1 --owner boykush-org --format json \
+            --jq '.fields[] | select(.name == "Status") | [.id, (.options[] | select(.name == "Staging") | .id)] | @tsv')
+          if [ -z "${option:-}" ]; then echo "::error::the Project has no Status option Staging"; exit 1; fi
+          for url in $ISSUE_URLS; do
+            # item-edit --url looks the item up from the issue, which shows this App's
+            # token no item of boykush-org's Project: name the item, field and option by id.
+            # livw: 状態を導く Project に載せる。
+            item=$(gh project item-add 1 --owner boykush-org --url "$url" --format json --jq .id)
+            # livw[gh project item-edit 1 --owner boykush-org --field Status --value Staging]: ステージングに出たことを映す。
+            gh project item-edit --id "$item" --project-id "$project" --field-id "$field" --single-select-option-id "$option"
+          done

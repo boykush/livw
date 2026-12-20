@@ -145,6 +145,7 @@ var en = map[string]string{
 	"event.pull_request.opened":                 "PR opened",
 	"event.pull_request.edited":                 "PR edited",
 	"event.pull_request.closed":                 "PR closed",
+	"event.pull_request.merged":                 "PR merged",
 	"event.pull_request.reopened":               "PR reopened",
 	"event.pull_request.synchronize":            "PR new commits",
 	"event.pull_request.converted_to_draft":     "PR made a draft",

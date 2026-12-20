@@ -1,35 +1,87 @@
 # livw: enabled
 name: リリース
 
+# On the push of the merge to main, not on the pull request's closing: the projects
+# App mints a token only for a run whose ref is main, and GitHub blocks
+# pull_request_target in public repositories.
 on:
-  pull_request:
-    types: [closed]
+  push:
+    branches: [main]
 
 permissions: {}
 
 jobs:
   # マージされただけの段階を Issue に残す。検証とリリースは、その先の段階。
   merged:
-    name: PR がマージされたら、紐づく Issue に release/merged を付ける
-    if: github.event.pull_request.merged == true
+    name: PR がマージされたら、紐づく Issue に release/merged を付け、Merged にする
     runs-on: ubuntu-latest
     permissions:
+      contents: read # checkout, for the gh version .mise.toml pins
+      id-token: write # sign the App's token through KMS
       issues: write # label the issues
-      pull-requests: read # read which issues the pull request closes
+      pull-requests: read # read which pull request was merged, and the issues it closes
     steps:
       # Auto-closing on merge is off in the repository's settings, so Closes #N
       # only links the issue, and the issue stays open until it is released.
       - name: Label the issues it closes
+        id: issues
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          # Closes owner/repo#N links an issue elsewhere, whose number means another issue here.
-          issues=$(gh pr view "$NUMBER" --json closingIssuesReferences --jq '.closingIssuesReferences[]
-            | select(.repository.owner.login + "/" + .repository.name == env.GH_REPO) | .number')
-          for n in $issues; do
+          # A push that no pull request merged, such as a tag's, finds none and does nothing.
+          prs=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[] | select(.merged_at != null) | .number')
+          refs=""
+          for pr in $prs; do
+            # Closes owner/repo#N links an issue elsewhere, whose number means another issue here.
+            refs+=$(gh pr view "$pr" --json closingIssuesReferences --jq '.closingIssuesReferences[]
+              | select(.repository.owner.login + "/" + .repository.name == env.GH_REPO)')
+          done
+          for n in $(jq -r .number <<< "$refs"); do
             # livw: マージされたことを残す。
             gh issue edit "$n" --add-label release/merged
+          done
+          echo "urls=$(jq -r .url <<< "$refs" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+
+      - if: steps.issues.outputs.urls != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # gh as .mise.toml pins it, not the runner's, as item-edit sets a field by name.
+      - if: steps.issues.outputs.urls != ''
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: gh
+          cache: false # a run that writes to GitHub builds from nothing a cache could carry in
+
+      # GITHUB_TOKEN reaches no Project; this App reaches only boykush-org's.
+      - if: steps.issues.outputs.urls != ''
+        id: token
+        uses: boykush/workflows/.github/actions/github-app-token@7b40b64cc95e385d3702c1ed8334a8d6b8591e92 # v1.4.0
+        with:
+          app: boykush-projects
+          owner: boykush-org
+          permission-organization-projects: write
+
+      - name: Set the issues it closes to Merged on the Project
+        if: steps.issues.outputs.urls != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ISSUE_URLS: ${{ steps.issues.outputs.urls }}
+        run: |
+          set -euo pipefail
+          for url in $ISSUE_URLS; do
+            # item-edit --url looks the item up from the issue, which shows this App's
+            # token no item of boykush-org's Project: name the item, field and option by id.
+            # livw: 状態を導く Project に載せる。
+            item=$(gh project item-add 1 --owner boykush-org --url "$url" --format json --jq .id)
+            project=$(gh project view 1 --owner boykush-org --format json --jq .id)
+            read -r field option < <(gh project field-list 1 --owner boykush-org --format json \
+              --jq '.fields[] | select(.name == "Status") | [.id, (.options[] | select(.name == "Merged") | .id)] | @tsv')
+            if [ -z "${option:-}" ]; then echo "::error::the Project has no Status option Merged"; exit 1; fi
+            # livw[gh project item-edit 1 --owner boykush-org --field Status --value Merged]: マージされたことを映す。
+            gh project item-edit --id "$item" --project-id "$project" --field-id "$field" --single-select-option-id "$option"
           done

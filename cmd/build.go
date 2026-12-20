@@ -21,7 +21,8 @@ An optional livw.yaml at the repository's root sets lang (en or ja), title,
 kinds: the labels and issue types that tell one sort of issue from another, and
 timezone: the zone a schedule's times are shown in, such as Asia/Tokyo. A cron
 runs in UTC, which is what the site shows without one, and for a zone that
-changes its clocks.`,
+changes its clocks. default-branch names the branch pull requests merge into,
+main when left out: a push to it alone is read as a pull request's merge.`,
 	Args: cobra.NoArgs,
 	RunE: func(*cobra.Command, []string) error {
 		fmt.Printf("Building to %s/\n", outDir)
