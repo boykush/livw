@@ -485,23 +485,99 @@ func TestOwners(t *testing.T) {
 }
 
 // The Status of a Project is drawn as a state machine, its options the states
-// in their declared order.
+// in their declared order, and the rules that set one the transitions into
+// it, each from where the lifecycle says an issue comes.
 func TestStatusAsAStateMachine(t *testing.T) {
 	root := filepath.Join("..", "..", "examples", "en")
 	d, _, err := declare.Load(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &renderer{decl: d}
+	r := &renderer{cfg: config.Config{Lang: "en"}, graph: example(t, "en"), decl: d}
 	machines := r.machines()
-	if len(machines) != 1 || machines[0].Project != "roadmap" || machines[0].Rows != 5 {
+	if len(machines) != 1 || machines[0].Project != "roadmap" {
 		t.Fatalf("machines %+v", machines)
 	}
 	var got []string
 	for _, s := range machines[0].States {
 		got = append(got, fmt.Sprintf("%d %s %s", s.Row, s.Name, s.Tone))
+		for _, in := range s.In {
+			var from []string
+			for _, f := range in.From {
+				from = append(from, f.Name)
+			}
+			if in.Person {
+				from = append(from, "person")
+			}
+			if in.Origin != "" {
+				from = append(from, in.Origin)
+			}
+			got = append(got, fmt.Sprintf("  %d %s > %s: %s", in.Row, strings.Join(from, "+"), s.Name, in.Href))
+		}
 	}
-	want := []string{"2 Todo gray", "3 In progress amber", "4 In review blue", "5 Done purple"}
+	want := []string{
+		"2 Triage gray",
+		"  2 person > Triage: rule/triage-new-issues.triage.html",
+		"3 Needs info orange",
+		"  3 Triage > Needs info: rule/check-bug-reports.ask.html",
+		"4 Todo green",
+		"  4 Triage > Todo: rule/check-bug-reports.accept.html",
+		"  5 person > Todo: rule/resume-on-reply.resume.html",
+		"6 In progress amber",
+		"  6 person > In progress: rule/start-work.start.html",
+		"7 In review blue",
+		"8 Done purple",
+		"  8 Schedule, Manual run > Done: rule/document-features.document.html",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A rule that sets no Status is passed through to the rules before it, and
+// one that a schedule starts enters from the schedule.
+func TestTransitionsFollowTheChain(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, workflow.Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	set := func(option string) string {
+		return "        env:\n          GH_TOKEN: ${{ secrets.APP }}\n        run: |\n" +
+			"          # livw[graphql updateProjectV2ItemFieldValue project=p field=Status option=" + option + "]: Shows it.\n" +
+			"          gh api graphql -f query=x\n"
+	}
+	label := func(l string) string {
+		return "        env:\n          GH_TOKEN: ${{ secrets.APP }}\n        run: |\n          # livw: Hands it on.\n          gh issue edit 1 --add-label " + l + "\n"
+	}
+	files := map[string]string{
+		"a.yml": "# livw: enabled\nname: a\non:\n  issues:\n    types: [opened]\njobs:\n  a:\n    steps:\n      - " + strings.TrimPrefix(set("A"), "        ") + "      - " + strings.TrimPrefix(label("x"), "        "),
+		"b.yml": "# livw: enabled\nname: b\non:\n  issues:\n    types: [labeled]\njobs:\n  b:\n    if: github.event.label.name == 'x'\n    steps:\n      - " + strings.TrimPrefix(label("y"), "        "),
+		"c.yml": "# livw: enabled\nname: c\non:\n  issues:\n    types: [labeled]\njobs:\n  c:\n    if: github.event.label.name == 'y'\n    steps:\n      - " + strings.TrimPrefix(set("C"), "        "),
+		"d.yml": "# livw: enabled\nname: d\non:\n  schedule:\n    - cron: '0 0 * * *'\njobs:\n  d:\n    steps:\n      - " + strings.TrimPrefix(set("A"), "        "),
+	}
+	for name, src := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flows, problems, err := workflow.Load(root)
+	if err != nil || len(problems) > 0 {
+		t.Fatal(err, problems)
+	}
+	p, found := declare.ParseProject("p.yaml", []byte("owner: o\nnumber: 1\nfields:\n  Status:\n    options: [{name: A}, {name: B}, {name: C}]\n"))
+	if len(found) > 0 {
+		t.Fatal(found)
+	}
+	p.Name = "p"
+	r := &renderer{cfg: config.Config{Lang: "en"}, graph: graph.Build(flows, config.Kinds{}), decl: &declare.Declarations{Projects: []declare.Project{p}}}
+	var got []string
+	for _, s := range r.machines()[0].States {
+		for _, in := range s.In {
+			got = append(got, fmt.Sprintf("%v|%t|%s > %s", in.From, in.Person, in.Origin, s.Name))
+		}
+	}
+	want := []string{"[]|true| > A", "[]|false|Schedule > A", "[{A gray}]|false| > C"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}

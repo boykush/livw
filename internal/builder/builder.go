@@ -345,7 +345,11 @@ func (r *renderer) does(a workflow.Action) []doing {
 	}
 	var out []doing
 	for _, e := range a.Op.Effects {
-		out = append(out, r.doing(e))
+		d := r.doing(e)
+		if e.Kind == catalog.Option {
+			d.Text = a.Op.Field // the option says nothing without its field
+		}
+		out = append(out, d)
 	}
 	return out
 }

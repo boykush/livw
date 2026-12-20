@@ -371,6 +371,7 @@ func (r *reader) step(n *yaml.Node, env scope) *Step {
 			}
 		}
 	}
+	s.Actions = r.statuses(s.Actions, env)
 	for _, a := range s.Actions {
 		switch {
 		case a.Unread:
@@ -384,6 +385,39 @@ func (r *reader) step(n *yaml.Node, env scope) *Step {
 		}
 	}
 	return s
+}
+
+// statuses holds the Status an annotation names to the step's env.STATUS,
+// which the script sets it to, so the two cannot drift apart. One the env
+// knows and the annotation leaves out is filled in, and reported.
+func (r *reader) statuses(actions []Action, env scope) []Action {
+	want, set := env["STATUS"]
+	if !set || strings.Contains(want, "$") {
+		return actions
+	}
+	for i, a := range actions {
+		got := a.Op.Arg(catalog.Option)
+		switch {
+		case a.Op.Name != setField || a.Op.Field != "" && a.Op.Field != catalog.StatusField:
+		case got == "":
+			r.report(a.Line, false, "the step sets STATUS: %s, so write it in the annotation: livw[%s field=%s option=%s]", want, a.Raw, catalog.StatusField, quote(want))
+			actions[i].Op.Field = catalog.StatusField
+			actions[i].Op.Effects = append(slices.Clone(a.Op.Effects), catalog.Effect{Kind: catalog.Option, Arg: want})
+		case got != want:
+			r.report(a.Line, false, "option=%s differs from the step's STATUS: %s", got, want)
+		}
+	}
+	return actions
+}
+
+// setField is the mutation that sets a Project's single-select field.
+const setField = "updateProjectV2ItemFieldValue"
+
+func quote(v string) string {
+	if strings.ContainsAny(v, " \t") {
+		return `"` + v + `"`
+	}
+	return v
 }
 
 func firstLine(script *yaml.Node) int {

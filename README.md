@@ -106,9 +106,21 @@ GH_TOKEN=$(gh auth token) livw apply --only projects --dry-run
 
 `livw check` reports a malformed Project file.
 
+A rule sets an option with GraphQL, so its annotation names the field and the option, and the Project by its folder:
+
+```yaml
+- env:
+    STATUS: Todo
+  run: |
+    # livw[graphql updateProjectV2ItemFieldValue project=livw field=Status option=Todo]: Not started yet.
+    gh api graphql …
+```
+
+`livw check` reports an option that is not one the Project declares for that field, and, where the step sets `env.STATUS`, a Status that differs from it, so the two cannot drift apart.
+
 ### Status as a state machine
 
-On the lifecycle page, Status shows each declared Project as a state machine, after UML: a frame for the Project, and its Status options as the states in it, in the declared order. livw does not yet read which rules set a Status, so no transition leads into a state.
+On the lifecycle page, Status shows each declared Project as a state machine, after UML: a frame for the Project, and its Status options as the states in it, in the declared order. Each rule that sets a Status is a transition into that state, labelled with the rule, its trigger and in brackets what it tests. Where the transition comes from is read from the lifecycle, never from the declared order: up the chain of rules that leads to the rule, the Status the nearest rule before it sets. A rule that sets none is passed through. Where the chain breaks, because nothing a rule does starts the next one, the transition comes from a person or an outside app, as the lifecycle marks it, or from what starts it otherwise, such as a schedule. A state no rule sets carries the person mark. Only the field named Status is drawn.
 
 `mise run site` assembles the landing page and the demo in English and Japanese under `_site/`, and `mise run check` runs every check.
 

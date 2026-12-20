@@ -56,7 +56,7 @@ jobs:
           item=$(gh api graphql -f project="$project" -f issue="$ISSUE" -f query='mutation($project: ID!, $issue: ID!) {
             addProjectV2ItemById(input: {projectId: $project, contentId: $issue}) { item { id } } }' \
             --jq .data.addProjectV2ItemById.item.id)
-          # livw[graphql updateProjectV2ItemFieldValue project=livw]: 実装担当が着手したことを映す。
+          # livw[graphql updateProjectV2ItemFieldValue project=livw field=Status option=Implementing]: 実装担当が着手したことを映す。
           gh api graphql --silent -f project="$project" -f item="$item" -f field="$field" -f option="$option" \
             -f query='mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
             updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,

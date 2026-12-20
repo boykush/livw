@@ -33,6 +33,23 @@ type Operation struct {
 	// "POST /repos/{owner}/{repo}/issues", "closeIssue".
 	Name    string
 	Effects []Effect
+	// Field is the Project field an Option effect sets, such as Status.
+	Field string
+}
+
+// StatusField is GitHub's own name for the field that says where an item
+// stands.
+const StatusField = "Status"
+
+// Arg is what the operation's first effect of a kind was applied to, empty
+// when it has none.
+func (o Operation) Arg(k Kind) string {
+	for _, e := range o.Effects {
+		if e.Kind == k {
+			return e.Arg
+		}
+	}
+	return ""
 }
 
 // Parse reads an operation written out in a comment.
@@ -382,39 +399,41 @@ func match(template, path string) (string, bool) {
 }
 
 // mutation is a GraphQL call. arg names the key=value whose value is worth
-// showing, since the mutation itself takes node ids nobody reads.
+// showing, since the mutation itself takes node ids nobody reads. field says
+// it also takes field= and option=: the single-select option it sets.
 type mutation struct {
-	kind Kind
-	arg  string
+	kind  Kind
+	arg   string
+	field bool
 }
 
 var mutations = map[string]mutation{
-	"createIssue":                   {Open, ""},
-	"closeIssue":                    {Close, ""},
-	"reopenIssue":                   {Reopen, ""},
-	"updateIssue":                   {Edit, ""},
-	"deleteIssue":                   {Delete, ""},
-	"transferIssue":                 {Transfer, ""},
-	"addComment":                    {Comment, ""},
-	"updateIssueComment":            {EditComment, ""},
-	"deleteIssueComment":            {DeleteComment, ""},
-	"addLabelsToLabelable":          {Label, "label"},
-	"removeLabelsFromLabelable":     {Unlabel, "label"},
-	"clearLabelsFromLabelable":      {Unlabel, ""},
-	"addAssigneesToAssignable":      {Assign, "assignee"},
-	"removeAssigneesFromAssignable": {Unassign, "assignee"},
-	"updateIssueIssueType":          {Type, "type"},
-	"lockLockable":                  {Lock, ""},
-	"unlockLockable":                {Unlock, ""},
-	"pinIssue":                      {Pin, ""},
-	"unpinIssue":                    {Unpin, ""},
-	"addSubIssue":                   {Relate, ""},
-	"removeSubIssue":                {Relate, ""},
-	"addBlockedBy":                  {Relate, ""},
-	"removeBlockedBy":               {Relate, ""},
-	"addProjectV2ItemById":          {Project, "project"},
-	"updateProjectV2ItemFieldValue": {Project, "project"},
-	"createLinkedBranch":            {Branch, ""},
+	"createIssue":                   {Open, "", false},
+	"closeIssue":                    {Close, "", false},
+	"reopenIssue":                   {Reopen, "", false},
+	"updateIssue":                   {Edit, "", false},
+	"deleteIssue":                   {Delete, "", false},
+	"transferIssue":                 {Transfer, "", false},
+	"addComment":                    {Comment, "", false},
+	"updateIssueComment":            {EditComment, "", false},
+	"deleteIssueComment":            {DeleteComment, "", false},
+	"addLabelsToLabelable":          {Label, "label", false},
+	"removeLabelsFromLabelable":     {Unlabel, "label", false},
+	"clearLabelsFromLabelable":      {Unlabel, "", false},
+	"addAssigneesToAssignable":      {Assign, "assignee", false},
+	"removeAssigneesFromAssignable": {Unassign, "assignee", false},
+	"updateIssueIssueType":          {Type, "type", false},
+	"lockLockable":                  {Lock, "", false},
+	"unlockLockable":                {Unlock, "", false},
+	"pinIssue":                      {Pin, "", false},
+	"unpinIssue":                    {Unpin, "", false},
+	"addSubIssue":                   {Relate, "", false},
+	"removeSubIssue":                {Relate, "", false},
+	"addBlockedBy":                  {Relate, "", false},
+	"removeBlockedBy":               {Relate, "", false},
+	"addProjectV2ItemById":          {Project, "project", false},
+	"updateProjectV2ItemFieldValue": {Project, "project", true},
+	"createLinkedBranch":            {Branch, "", false},
 }
 
 func parseMutation(name string, args []string) (Operation, error) {
@@ -423,12 +442,25 @@ func parseMutation(name string, args []string) (Operation, error) {
 		return Operation{}, fmt.Errorf("unknown mutation %q", name)
 	}
 	op := Operation{Surface: GraphQL, Name: name}
+	option := ""
 	for _, a := range args {
 		k, v, ok := strings.Cut(a, "=")
-		if !ok || k != m.arg {
+		switch {
+		case ok && k == m.arg:
+			op.Effects = append(op.Effects, effects(m.kind, v)...)
+		case ok && m.field && k == "field":
+			op.Field = v
+		case ok && m.field && k == "option":
+			option = v
+		default:
 			return Operation{}, fmt.Errorf("%s: unexpected %q", name, a)
 		}
-		op.Effects = append(op.Effects, effects(m.kind, v)...)
+	}
+	if (op.Field == "") != (option == "") {
+		return Operation{}, fmt.Errorf("%s: write field= and option= together, such as field=Status option=Todo", name)
+	}
+	if option != "" {
+		op.Effects = append(op.Effects, Effect{Option, option})
 	}
 	if len(op.Effects) == 0 {
 		op.Effects = []Effect{{Kind: m.kind}}

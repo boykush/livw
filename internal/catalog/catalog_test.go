@@ -11,17 +11,18 @@ import (
 
 func TestParse(t *testing.T) {
 	for text, want := range map[string][]catalog.Effect{
-		`gh issue create --label bug,triage -t "a b"`:                              {{Kind: "open"}, {Kind: "label", Arg: "bug"}, {Kind: "label", Arg: "triage"}},
-		`gh issue edit "$N" --add-label=ready --remove-label triage`:               {{Kind: "label", Arg: "ready"}, {Kind: "unlabel", Arg: "triage"}},
-		`gh issue close --reason "not planned" -c bye`:                             {{Kind: "close"}, {Kind: "comment"}},
-		`gh issue comment --edit-last --create-if-none`:                            {{Kind: "edit-comment"}},
-		`gh issue list --label needs-info --search "x"`:                            {{Kind: "read", Arg: "needs-info"}},
-		`gh api repos/{owner}/{repo}/issues/$N/labels -f labels[]=a -f labels[]=b`: {{Kind: "label", Arg: "a"}, {Kind: "label", Arg: "b"}},
-		`gh api -X PATCH repos/${{ github.repository }}/issues/1 -f state=closed`:  {{Kind: "close"}},
-		`gh api -X DELETE /repos/$GITHUB_REPOSITORY/issues/1/labels/triage`:        {{Kind: "unlabel", Arg: "triage"}},
-		`gh api /repos/o/r/issues`:                                                 {{Kind: "read"}},
-		`graphql addLabelsToLabelable label=bug`:                                   {{Kind: "label", Arg: "bug"}},
-		`graphql addSubIssue`:                                                      {{Kind: "relate"}},
+		`gh issue create --label bug,triage -t "a b"`:                                    {{Kind: "open"}, {Kind: "label", Arg: "bug"}, {Kind: "label", Arg: "triage"}},
+		`gh issue edit "$N" --add-label=ready --remove-label triage`:                     {{Kind: "label", Arg: "ready"}, {Kind: "unlabel", Arg: "triage"}},
+		`gh issue close --reason "not planned" -c bye`:                                   {{Kind: "close"}, {Kind: "comment"}},
+		`gh issue comment --edit-last --create-if-none`:                                  {{Kind: "edit-comment"}},
+		`gh issue list --label needs-info --search "x"`:                                  {{Kind: "read", Arg: "needs-info"}},
+		`gh api repos/{owner}/{repo}/issues/$N/labels -f labels[]=a -f labels[]=b`:       {{Kind: "label", Arg: "a"}, {Kind: "label", Arg: "b"}},
+		`gh api -X PATCH repos/${{ github.repository }}/issues/1 -f state=closed`:        {{Kind: "close"}},
+		`gh api -X DELETE /repos/$GITHUB_REPOSITORY/issues/1/labels/triage`:              {{Kind: "unlabel", Arg: "triage"}},
+		`gh api /repos/o/r/issues`:                                                       {{Kind: "read"}},
+		`graphql addLabelsToLabelable label=bug`:                                         {{Kind: "label", Arg: "bug"}},
+		`graphql addSubIssue`:                                                            {{Kind: "relate"}},
+		`graphql updateProjectV2ItemFieldValue project=p field=Phase option="In review"`: {{Kind: "project", Arg: "p"}, {Kind: "option", Arg: "In review"}},
 	} {
 		op, err := catalog.Parse(text)
 		if err != nil {
@@ -37,6 +38,7 @@ func TestParseRefusesWhatItDoesNotKnow(t *testing.T) {
 		"", "label the issue", "gh issue frob", "gh issue edit", "gh issue edit --add-lable x", "gh issue close --reason",
 		"gh api -X POST repos/{owner}/{repo}/pulls", "gh api -X PATCH repos/o/r/issues/1", "gh api -X PATCH repos/o/r/issues/1 -f state=done",
 		"graphql frobIssue", "graphql closeIssue label=x", `gh issue close "`,
+		"graphql updateProjectV2ItemFieldValue project=p option=Todo", "graphql addProjectV2ItemById project=p field=Status option=Todo",
 	} {
 		if op, err := catalog.Parse(text); err == nil {
 			t.Errorf("%q was read as %v", text, op)
@@ -62,5 +64,12 @@ func TestEveryKindCanBeDrawn(t *testing.T) {
 				t.Errorf("no words for %s", name)
 			}
 		}
+	}
+}
+
+func TestTheFieldAnOptionSets(t *testing.T) {
+	op, err := catalog.Parse("graphql updateProjectV2ItemFieldValue project=p field=Status option=Todo")
+	if err != nil || op.Field != catalog.StatusField || op.Arg(catalog.Option) != "Todo" || op.Arg(catalog.Project) != "p" {
+		t.Errorf("got %+v, %v", op, err)
 	}
 }

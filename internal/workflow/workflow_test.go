@@ -336,3 +336,43 @@ func TestLoadReadsOnlyEnabledWorkflows(t *testing.T) {
 		t.Errorf("problems %v", problems)
 	}
 }
+
+// The Status an annotation names and the one the step's env sets are one fact
+// written twice, so they have to agree.
+func TestStatusAgreesWithTheStepsEnv(t *testing.T) {
+	src := `on: issues
+jobs:
+  j:
+    steps:
+      - env:
+          STATUS: Todo
+        run: |
+          # livw[graphql updateProjectV2ItemFieldValue project=p field=Status option=Done]: Marks it.
+          gh api graphql -f query=x
+      - env:
+          STATUS: In progress
+        run: |
+          # livw[graphql updateProjectV2ItemFieldValue project=p]: Marks it.
+          gh api graphql -f query=x
+      - env:
+          STATUS: Todo
+        run: |
+          # livw[graphql updateProjectV2ItemFieldValue project=p field=Phase option=Done]: Phases it.
+          gh api graphql -f query=x
+`
+	w, problems := Parse("w.yml", []byte(src))
+	var got []string
+	for _, p := range problems {
+		got = append(got, p.String())
+	}
+	want := []string{
+		"w.yml:8: option=Done differs from the step's STATUS: Todo",
+		`w.yml:13: the step sets STATUS: In progress, so write it in the annotation: livw[graphql updateProjectV2ItemFieldValue project=p field=Status option="In progress"]`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if a := w.Jobs[0].Steps[1].Actions[0]; a.Op.Field != catalog.StatusField || a.Op.Arg(catalog.Option) != "In progress" {
+		t.Errorf("the env's Status is not filled in: %+v", a.Op)
+	}
+}
