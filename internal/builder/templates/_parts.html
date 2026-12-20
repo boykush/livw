@@ -42,43 +42,12 @@
   </div>
 </div>{{end}}
 
-{{/* A Project's Status as a UML state machine: the Project is a composite
-state, each option a state in it, and each rule setting one a transition
-labelled "trigger [guard]". Its tail is where the lifecycle says an issue
-comes from: a Status set before it, or a person or an outside app. */}}
-{{define "machines"}}{{range .}}{{if .Flow}}{{template "flow" .}}{{else}}<figure class="machine">
-  <div class="sm" style="--rows: {{.Rows}}">
-    <div class="sm-frame" aria-hidden="true"></div>
-    <figcaption class="sm-name">{{if .Href}}<a href="{{.Href}}">{{.Project}}</a>{{else}}{{.Project}}{{end}} <span>{{.Field}}</span></figcaption>
-    {{- range .States}}
-    <div class="sm-state tone-{{.Tone}}{{if .Undeclared}} undeclared{{end}}" style="--r: {{.Row}}; --s: {{.Span}}"{{if .Undeclared}} title="{{t "state.undeclared"}}"{{end}}>
-      <b>{{.Name}}</b>{{with .Description}}<small>{{.}}</small>{{end}}
-      {{- if not .In}}<span class="person" title="{{t "state.unset"}}"></span>{{end}}
-    </div>
-    {{- range .In}}
-    <div class="sm-arrow" style="--r: {{.Row}}" aria-hidden="true"></div>
-    <div class="sm-from" style="--r: {{.Row}}">
-      {{- range .From}}<span class="sm-source tone-{{.Tone}}" title="{{t "state.from"}}">{{.Name}}</span>{{end}}
-      {{- if .Person}}<span class="person" title="{{t "map.outside"}}"></span>{{end}}
-      {{- with .Origin}}<span class="sm-origin">{{.}}</span>{{end}}
-    </div>
-    <div class="sm-label" style="--r: {{.Row}}">
-      <a href="{{.Href}}"{{with .Purpose}} title="{{.}}"{{end}}>{{.Rule}}</a>
-      <div class="sm-event"><span class="sm-trigger">{{.Trigger}}</span>{{with .Guard}}<span class="sm-guard" title="{{t "map.guard"}}"><span class="join">[</span>{{template "cond" .}}<span class="join">]</span></span>{{end}}</div>
-    </div>
-    {{- end}}
-    {{- end}}
-  </div>
-</figure>{{end}}{{end}}
+{{/* Each Project's Status whose transitions it declares, with the legend. */}}
+{{define "machines"}}{{range .}}{{template "flow" .}}{{end}}
 <ul class="legend">
-  {{- if flows .}}
   <li><svg width="28" height="10"><path class="edge" d="M0 5H22"/><path d="M28 5L21 1.5V8.5z" fill="#3a45c4"/></svg>{{t "state.ruled"}}</li>
-  <li><svg width="28" height="10"><path class="edge manual" d="M0 5H22"/><path d="M28 5L21 1.5V8.5z" fill="#a46a12"/></svg>{{t "state.manual"}}</li>{{end}}
-  {{- if plain .}}
-  <li><svg width="28" height="10"><path class="edge" d="M28 5H6"/><path d="M0 5L7 1.5V8.5z" fill="#7b8494"/></svg>{{t "state.moves"}}</li>{{end}}
+  <li><svg width="28" height="10"><path class="edge manual" d="M0 5H22"/><path d="M28 5L21 1.5V8.5z" fill="#a46a12"/></svg>{{t "state.manual"}}</li>
   <li><span class="guard">[ ]</span>{{t "map.guard"}}</li>
-  {{- if plain .}}
-  <li><span class="person"></span>{{t "state.outside"}}</li>{{end}}
 </ul>{{end}}
 
 

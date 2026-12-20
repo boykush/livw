@@ -485,9 +485,9 @@ func TestOwners(t *testing.T) {
 	}
 }
 
-// The Status of a Project is drawn as a state machine, its options the states
+// The Status of a Project is read as a state machine, its options the states
 // in their declared order, and the rules that set one the transitions into
-// it, each from where the lifecycle says an issue comes.
+// it, each from the Statuses the lifecycle says an issue comes from.
 func TestStatusAsAStateMachine(t *testing.T) {
 	root := filepath.Join("..", "..", "examples", "en")
 	d, _, err := declare.Load(root)
@@ -501,34 +501,28 @@ func TestStatusAsAStateMachine(t *testing.T) {
 	}
 	var got []string
 	for _, s := range machines[0].States {
-		got = append(got, fmt.Sprintf("%d %s %s", s.Row, s.Name, s.Tone))
+		got = append(got, s.Name+" "+s.Tone)
 		for _, in := range s.In {
 			var from []string
 			for _, f := range in.From {
 				from = append(from, f.Name)
 			}
-			if in.Person {
-				from = append(from, "person")
-			}
-			if in.Origin != "" {
-				from = append(from, in.Origin)
-			}
-			got = append(got, fmt.Sprintf("  %d %s > %s: %s", in.Row, strings.Join(from, "+"), s.Name, in.Href))
+			got = append(got, fmt.Sprintf("  %s > %s: %s", strings.Join(from, "+"), s.Name, in.Href))
 		}
 	}
 	want := []string{
-		"2 Triage gray",
-		"  2 person > Triage: rule/triage-new-issues.triage.html",
-		"3 Needs info orange",
-		"  3 Triage > Needs info: rule/check-bug-reports.ask.html",
-		"4 Todo green",
-		"  4 Triage > Todo: rule/check-bug-reports.accept.html",
-		"  5 person > Todo: rule/resume-on-reply.resume.html",
-		"6 In progress amber",
-		"  6 person > In progress: rule/start-work.start.html",
-		"7 In review blue",
-		"8 Done purple",
-		"  8 Schedule, Manual run > Done: rule/document-features.document.html",
+		"Triage gray",
+		"   > Triage: rule/triage-new-issues.triage.html",
+		"Needs info orange",
+		"  Triage > Needs info: rule/check-bug-reports.ask.html",
+		"Todo green",
+		"  Triage > Todo: rule/check-bug-reports.accept.html",
+		"   > Todo: rule/resume-on-reply.resume.html",
+		"In progress amber",
+		"   > In progress: rule/start-work.start.html",
+		"In review blue",
+		"Done purple",
+		"   > Done: rule/document-features.document.html",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
@@ -536,7 +530,7 @@ func TestStatusAsAStateMachine(t *testing.T) {
 }
 
 // A rule that sets no Status is passed through to the rules before it, and
-// one that a schedule starts enters from the schedule.
+// one that starts a chain enters from outside the Project.
 func TestTransitionsFollowTheChain(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, workflow.Dir)
@@ -572,13 +566,14 @@ func TestTransitionsFollowTheChain(t *testing.T) {
 	}
 	p.Name = "p"
 	r := &renderer{cfg: config.Config{Lang: "en"}, graph: graph.Build(flows, config.Kinds{}), decl: &declare.Declarations{Projects: []declare.Project{p}}}
+	f, _ := p.Status()
 	var got []string
-	for _, s := range r.machines()[0].States {
+	for _, s := range r.machine(p, f).States {
 		for _, in := range s.In {
-			got = append(got, fmt.Sprintf("%v|%t|%s > %s", in.From, in.Person, in.Origin, s.Name))
+			got = append(got, fmt.Sprintf("%v > %s", in.From, s.Name))
 		}
 	}
-	want := []string{"[]|true| > A", "[]|false|Schedule > A", "[{A gray}]|false| > C"}
+	want := []string{"[] > A", "[] > A", "[{A gray}] > C"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -702,12 +697,16 @@ func TestTransitionsJoin(t *testing.T) {
 		}
 		p.Name = "p"
 		r := &renderer{cfg: config.Config{Lang: "en"}, graph: graph.Build(flows, config.Kinds{}), decl: &declare.Declarations{Projects: []declare.Project{p}}}
-		m := r.machines()[0]
+		ms := r.machines()
 		if want == nil {
-			if m.Flow != nil {
-				t.Errorf("%s: a Project without from has a flow", decl)
+			if len(ms) > 0 {
+				t.Errorf("%s: a Project without from is drawn", decl)
 			}
 			continue
+		}
+		m := ms[0]
+		if m.Flow == nil {
+			t.Fatalf("%s: no flow", decl)
 		}
 		var got []string
 		for _, e := range m.Flow.Edges {
@@ -727,8 +726,9 @@ func TestTransitionsJoin(t *testing.T) {
 	}
 }
 
-// A Status page is built where a Project declares one, and the top of every
-// page leads to it; without a declaration there is neither.
+// A Status page is built where a Project declares which Status an item moves
+// to from which, and the top of every page leads to it; without from, or
+// without a declaration, there is neither.
 func TestStatusPage(t *testing.T) {
 	root, out := t.TempDir(), t.TempDir()
 	dir := filepath.Join(root, workflow.Dir)
@@ -753,9 +753,21 @@ func TestStatusPage(t *testing.T) {
 	if err := os.MkdirAll(pd, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(pd, declare.ProjectFile), []byte("owner: o\nnumber: 1\nfields:\n  Status:\n    options: [{name: Todo}, {name: Done, from: [Todo]}]\n"), 0o644); err != nil {
-		t.Fatal(err)
+	write := func(options string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(pd, declare.ProjectFile), []byte("owner: o\nnumber: 1\nfields:\n  Status:\n    options: "+options+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
+	write("[{name: Todo}, {name: Done}]")
+	build()
+	if _, err := os.Stat(filepath.Join(out, "status.html")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a Project that declares no from has a Status page: %v", err)
+	}
+	if index, _ := os.ReadFile(filepath.Join(out, "index.html")); strings.Contains(string(index), `href="status.html"`) {
+		t.Error("the top leads to a Status page no Project has")
+	}
+	write("[{name: Todo}, {name: Done, from: [Todo]}]")
 	build()
 	page, err := os.ReadFile(filepath.Join(out, "status.html"))
 	if err != nil {

@@ -11,7 +11,6 @@
   <section class="picture">{{template "machines" .Machines}}</section>
 </main>
 <script>window.LIVW = {{.Data}};</script>
-{{- if flows .Machines}}
-<script src="flow.js"></script>{{end}}
+<script src="flow.js"></script>
 </body>
 </html>
