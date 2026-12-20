@@ -71,6 +71,10 @@ jobs:
           gh api graphql -f query=x
           # livw[graphql updateProjectV2ItemFieldValue project=elsewhere field=Status option=Todo]: Plans it elsewhere.
           gh api graphql -f query=x
+          # livw: Plans it by number.
+          gh project item-edit 1 --owner o --url "$U" --field Status --value Doing
+          # livw: Plans it on another Project.
+          gh project item-edit 2 --owner o --url "$U" --field Status --value Todo
 `
 	w, problems := workflow.Parse(".github/workflows/w.yml", []byte(src))
 	if len(problems) > 0 {
@@ -94,6 +98,8 @@ fields:
 		`.github/workflows/w.yml:11: "Shipped" is not an option of Status in Project "roadmap": .github/livw/projects/roadmap/project.yaml declares Todo, In progress`,
 		`.github/workflows/w.yml:13: Project "roadmap" declares no field "Phase" in .github/livw/projects/roadmap/project.yaml`,
 		`.github/workflows/w.yml:15: Project "elsewhere" is not declared: there is no .github/livw/projects/elsewhere/project.yaml`,
+		`.github/workflows/w.yml:18: "Doing" is not an option of Status in Project "roadmap": .github/livw/projects/roadmap/project.yaml declares Todo, In progress`,
+		`.github/workflows/w.yml:20: Project 2 of o is not declared: no project.yaml under .github/livw/projects says owner: o, number: 2`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)

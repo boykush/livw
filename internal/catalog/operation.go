@@ -33,8 +33,9 @@ type Operation struct {
 	// "POST /repos/{owner}/{repo}/issues", "closeIssue".
 	Name    string
 	Effects []Effect
-	// Field is the Project field an Option effect sets, such as Status.
-	Field string
+	// Field is the Project field an Option effect sets, such as Status, and
+	// Owner the owner of a Project a Project effect names by its number.
+	Field, Owner string
 }
 
 // StatusField is GitHub's own name for the field that says where an item
@@ -63,7 +64,7 @@ func Parse(text string) (Operation, error) {
 	}
 	op, ok, err := ParseCommand(args)
 	if !ok {
-		return Operation{}, fmt.Errorf("unknown operation %q: write it as `gh issue …`, `gh api …` or `graphql <mutation>`", text)
+		return Operation{}, fmt.Errorf("unknown operation %q: write it as `gh issue …`, `gh project …`, `gh api …` or `graphql <mutation>`", text)
 	}
 	return op, err
 }
@@ -81,6 +82,8 @@ func ParseCommand(args []string) (op Operation, ok bool, err error) {
 		return op, true, err
 	case "api":
 		return parseAPI(args[2:])
+	case "project":
+		return parseProject(args[2], args[3:])
 	}
 	return Operation{}, false, nil
 }
@@ -244,6 +247,66 @@ func parseIssue(verb string, args []string) (Operation, error) {
 	}
 	op.Effects = dedupe(op.Effects)
 	return op, nil
+}
+
+// projectCommands are the gh project commands that change an issue's place on a
+// Project. The rest are about the Project itself, not its issues. Each takes
+// the flags here as well as --format, --jq and --template.
+var projectCommands = map[string]map[string]bool{
+	// The value of a flag is true when it takes one.
+	"item-add":     {"--owner": true, "--url": true},
+	"item-edit":    {"--owner": true, "--url": true, "--field": true, "--value": true, "--id": true, "--project-id": true, "--field-id": true, "--single-select-option-id": true, "--iteration-id": true, "--text": true, "--number": true, "--date": true, "--title": true, "--body": true, "--clear": false},
+	"item-archive": {"--owner": true, "--id": true, "--undo": false},
+	"item-delete":  {"--owner": true, "--id": true},
+}
+
+// parseProject reads a gh project command. The Project is named by the number
+// before the flags. item-edit given node ids instead names none, as a node id
+// says nothing to a reader.
+func parseProject(verb string, args []string) (op Operation, ok bool, err error) {
+	flags, ok := projectCommands[verb]
+	if !ok {
+		return Operation{}, false, nil
+	}
+	name := "gh project " + verb
+	number := ""
+	given := map[string]string{}
+	args = detach(args)
+	for i := 0; i < len(args); i++ {
+		arg, _, inline := strings.Cut(args[i], "=")
+		if !strings.HasPrefix(arg, "-") {
+			if number == "" {
+				number = arg
+			}
+			continue
+		}
+		if long, ok := map[string]string{"-q": "--jq", "-t": "--template"}[arg]; ok {
+			arg = long
+		}
+		value, known := flags[arg]
+		if arg == "--format" || arg == "--jq" || arg == "--template" {
+			value, known = true, true
+		}
+		if !known {
+			return Operation{}, true, fmt.Errorf("%s has no option %s", name, arg)
+		}
+		if value && !inline {
+			if i+1 >= len(args) {
+				return Operation{}, true, fmt.Errorf("%s %s needs a value", name, arg)
+			}
+			i++
+			given[arg] = args[i]
+		} else if value {
+			_, given[arg], _ = strings.Cut(args[i], "=")
+		}
+	}
+	op = Operation{Surface: CLI, Name: name, Effects: []Effect{{Kind: Project, Arg: number}}, Owner: given["--owner"]}
+	// A field and a value given by name say which option is set.
+	if field, option := given["--field"], given["--value"]; field != "" && option != "" {
+		op.Field = field
+		op.Effects = append(op.Effects, Effect{Option, option})
+	}
+	return op, true, nil
 }
 
 type endpoint struct {
@@ -434,6 +497,12 @@ var mutations = map[string]mutation{
 	"addProjectV2ItemById":          {Project, "project", false},
 	"updateProjectV2ItemFieldValue": {Project, "project", true},
 	"createLinkedBranch":            {Branch, "", false},
+}
+
+// ProjectMutation says whether a mutation changes an issue's place on a
+// Project, which gh project does by name without GraphQL.
+func ProjectMutation(name string) bool {
+	return mutations[name].kind == Project
 }
 
 func parseMutation(name string, args []string) (Operation, error) {

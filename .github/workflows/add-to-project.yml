@@ -13,8 +13,19 @@ jobs:
     name: Issue を起票したら、Project に Todo で載せる
     runs-on: ubuntu-latest
     permissions:
+      contents: read # checkout, for the gh version .mise.toml pins
       id-token: write # sign the App's token through KMS
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # gh as .mise.toml pins it, not the runner's, as item-edit sets a field by name.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: gh
+          cache: false # a run that writes to GitHub builds from nothing a cache could carry in
+
       # GITHUB_TOKEN reaches no Project; this App reaches only boykush-org's.
       - id: token
         uses: boykush/workflows/.github/actions/github-app-token@7b40b64cc95e385d3702c1ed8334a8d6b8591e92 # v1.4.0
@@ -26,21 +37,9 @@ jobs:
       - name: Put the issue on the Project as Todo
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          ISSUE: ${{ github.event.issue.node_id }}
-          STATUS: Todo
+          ISSUE_URL: ${{ github.event.issue.html_url }}
         run: |
-          set -euo pipefail
-          read -r project field option < <(gh api graphql -f query='query {
-            organization(login: "boykush-org") { projectV2(number: 1) { id
-              field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }' \
-            --jq '.data.organization.projectV2 | [.id, .field.id, (.field.options[] | select(.name == env.STATUS) | .id)] | @tsv')
-          if [ -z "${option:-}" ]; then echo "::error::the Project has no Status option '$STATUS'"; exit 1; fi
-          # livw[graphql addProjectV2ItemById project=livw]: 状態を導く Project に載せる。
-          item=$(gh api graphql -f project="$project" -f issue="$ISSUE" -f query='mutation($project: ID!, $issue: ID!) {
-            addProjectV2ItemById(input: {projectId: $project, contentId: $issue}) { item { id } } }' \
-            --jq .data.addProjectV2ItemById.item.id)
-          # livw[graphql updateProjectV2ItemFieldValue project=livw field=Status option=Todo]: 着手前とする。
-          gh api graphql --silent -f project="$project" -f item="$item" -f field="$field" -f option="$option" \
-            -f query='mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-            updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
-              value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }'
+          # livw: 状態を導く Project に載せる。
+          gh project item-add 1 --owner boykush-org --url "$ISSUE_URL"
+          # livw: 着手前とする。
+          gh project item-edit 1 --owner boykush-org --url "$ISSUE_URL" --field Status --value Todo

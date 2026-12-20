@@ -106,17 +106,17 @@ GH_TOKEN=$(gh auth token) livw apply --only projects --dry-run
 
 `livw check` reports a malformed Project file.
 
-A rule sets an option with GraphQL, so its annotation names the field and the option, and the Project by its folder:
+A rule sets an option with `gh project item-edit`, which names the Project by its owner and number, and the field and option by name, so livw reads them from the call itself:
 
 ```yaml
-- env:
-    STATUS: Todo
-  run: |
-    # livw[graphql updateProjectV2ItemFieldValue project=livw field=Status option=Todo]: Not started yet.
-    gh api graphql …
+run: |
+  # livw: Not started yet.
+  gh project item-edit 1 --owner boykush-org --url "$ISSUE_URL" --field Status --value Todo
 ```
 
-`livw check` reports an option that is not one the Project declares for that field, and, where the step sets `env.STATUS`, a Status that differs from it, so the two cannot drift apart.
+A rule that sets it with GraphQL names them in its annotation instead, the Project by its folder: `livw[graphql updateProjectV2ItemFieldValue project=livw field=Status option=Todo]`. Where that step sets `env.STATUS` for its script, the two have to agree.
+
+`livw check` reports an option that is not one the Project declares for that field, and a Project no `project.yaml` declares.
 
 ### Status as a state machine
 
@@ -126,7 +126,7 @@ On the lifecycle page, Status shows each declared Project as a state machine, af
 
 ## Limits
 
-- `gh issue` and `gh api` calls are read in bash and sh. GraphQL, JavaScript and other shells need `livw[…]`.
+- `gh issue`, `gh project` and `gh api` calls are read in bash and sh. Of `gh project`, the item commands are read (`item-add`, `item-edit`, `item-archive`, `item-delete`), as they change where an issue stands on a Project; the Project is named by its number, which `item-edit` given node ids instead does not show. GraphQL, JavaScript and other shells need `livw[…]`.
 - Scripts are read where they are written in the workflow file, and in a composite action the workflow uses from its own repository (`uses: ./…`). A script in a file of its own, or an action from elsewhere, is not followed.
 - A value is known when the script or an `env:` writes it out. Nothing is run to find one.
 - A cron livw has no sure words for, such as one that names a month, is shown as written. A zone that changes its clocks has no one local time for a cron, so its times stay in UTC.

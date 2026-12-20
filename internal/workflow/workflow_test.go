@@ -111,6 +111,7 @@ func TestShell(t *testing.T) {
 		"not issues":        {"gh pr merge 1\ngh api repos/$REPO/pulls\ngh api user", nil},
 		"text, not a call":  {"cat <<EOF\n# livw: not a comment\ngh issue close 1\nEOF\necho 'gh issue close 1'", nil},
 		"graphql":           {"gh api graphql -f query='mutation { closeIssue(input: {issueId: \"x\"}) { issue { id } } }'", []string{"unread"}},
+		"project":           {"item=$(gh project item-add 1 --owner o --url \"$URL\" --format json --jq .id)\ngh project item-edit --id \"$item\" --project-id \"$P\" \\\n  --field-id \"$F\" --single-select-option-id \"$O\"\ngh project field-list 1 --owner o", []string{"project:1", "project:"}},
 		"graphql lookup":    {"gh api graphql -f query='{ viewer { login } }'", nil},
 		"unknown option":    {"gh issue edit 1 --frob x", []string{"unread"}},
 	} {
@@ -127,6 +128,17 @@ func TestShell(t *testing.T) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+func TestGraphQLOnAProjectPointsToGhProject(t *testing.T) {
+	_, problems := step(t, "gh api graphql -f query='mutation { addProjectV2ItemById(input: {projectId: \"p\", contentId: \"c\"}) { item { id } } }'")
+	if len(problems) != 1 || !strings.Contains(problems[0].Message, "gh project item-add and item-edit") {
+		t.Errorf("got %v", problems)
+	}
+	_, problems = step(t, "gh api graphql -f query='mutation { closeIssue(input: {issueId: \"x\"}) { issue { id } } }'")
+	if len(problems) != 1 || strings.Contains(problems[0].Message, "gh project") {
+		t.Errorf("got %v", problems)
 	}
 }
 

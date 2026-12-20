@@ -43,23 +43,12 @@ jobs:
       - name: Show it as Needs info
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          ISSUE: ${{ github.event.issue.node_id }}
-          STATUS: Needs info
+          ISSUE_URL: ${{ github.event.issue.html_url }}
         run: |
-          set -euo pipefail
-          read -r project field option < <(gh api graphql -f query='query {
-            organization(login: "example-org") { projectV2(number: 1) { id
-              field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }' \
-            --jq '.data.organization.projectV2 | [.id, .field.id, (.field.options[] | select(.name == env.STATUS) | .id)] | @tsv')
-          # livw[graphql addProjectV2ItemById project=roadmap]: Keeps every issue on the roadmap.
-          item=$(gh api graphql -f project="$project" -f issue="$ISSUE" -f query='mutation($project: ID!, $issue: ID!) {
-            addProjectV2ItemById(input: {projectId: $project, contentId: $issue}) { item { id } } }' \
-            --jq .data.addProjectV2ItemById.item.id)
-          # livw[graphql updateProjectV2ItemFieldValue project=roadmap field=Status option="Needs info"]: Shows on the board who it waits on.
-          gh api graphql --silent -f project="$project" -f item="$item" -f field="$field" -f option="$option" \
-            -f query='mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-            updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
-              value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }'
+          # livw: Keeps every issue on the roadmap.
+          gh project item-add 1 --owner example-org --url "$ISSUE_URL"
+          # livw: Shows on the board who it waits on.
+          gh project item-edit 1 --owner example-org --url "$ISSUE_URL" --field Status --value "Needs info"
 
   # A bug anyone can reproduce is ready to be taken.
   accept:
@@ -86,20 +75,9 @@ jobs:
       - name: Show it as Todo
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          ISSUE: ${{ github.event.issue.node_id }}
-          STATUS: Todo
+          ISSUE_URL: ${{ github.event.issue.html_url }}
         run: |
-          set -euo pipefail
-          read -r project field option < <(gh api graphql -f query='query {
-            organization(login: "example-org") { projectV2(number: 1) { id
-              field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }' \
-            --jq '.data.organization.projectV2 | [.id, .field.id, (.field.options[] | select(.name == env.STATUS) | .id)] | @tsv')
-          # livw[graphql addProjectV2ItemById project=roadmap]: Keeps every issue on the roadmap.
-          item=$(gh api graphql -f project="$project" -f issue="$ISSUE" -f query='mutation($project: ID!, $issue: ID!) {
-            addProjectV2ItemById(input: {projectId: $project, contentId: $issue}) { item { id } } }' \
-            --jq .data.addProjectV2ItemById.item.id)
-          # livw[graphql updateProjectV2ItemFieldValue project=roadmap field=Status option=Todo]: Shows on the board what can be taken.
-          gh api graphql --silent -f project="$project" -f item="$item" -f field="$field" -f option="$option" \
-            -f query='mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-            updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
-              value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }'
+          # livw: Keeps every issue on the roadmap.
+          gh project item-add 1 --owner example-org --url "$ISSUE_URL"
+          # livw: Shows on the board what can be taken.
+          gh project item-edit 1 --owner example-org --url "$ISSUE_URL" --field Status --value Todo

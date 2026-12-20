@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/boykush/livw/internal/catalog"
@@ -83,6 +84,22 @@ func (f Field) Option(name string) (Option, bool) {
 // FindProject finds a declared Project by its folder.
 func FindProject(projects []Project, name string) (Project, bool) {
 	i := slices.IndexFunc(projects, func(p Project) bool { return p.Name == name })
+	if i < 0 {
+		return Project{}, false
+	}
+	return projects[i], true
+}
+
+// ProjectOf finds the declared Project an operation names: by its folder, as
+// an annotation does, or by its owner and number, as gh project does.
+func ProjectOf(projects []Project, op catalog.Operation) (Project, bool) {
+	name := op.Arg(catalog.Project)
+	if p, ok := FindProject(projects, name); ok {
+		return p, true
+	}
+	i := slices.IndexFunc(projects, func(p Project) bool {
+		return op.Owner != "" && strings.EqualFold(p.Owner, op.Owner) && strconv.Itoa(p.Number) == name
+	})
 	if i < 0 {
 		return Project{}, false
 	}

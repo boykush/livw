@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/boykush/livw/internal/catalog"
+	"github.com/boykush/livw/internal/declare"
 	"github.com/boykush/livw/internal/graph"
 	"github.com/boykush/livw/internal/i18n"
 )
@@ -73,7 +74,7 @@ func (r *renderer) machines() []machine {
 			m.States = append(m.States, mstate{Name: o.Name, Description: o.Description, Tone: tone})
 		}
 		if r.graph != nil {
-			r.transitions(&m)
+			r.transitions(&m, p)
 		}
 		m.Rows = 1
 		for i := range m.States {
@@ -96,12 +97,15 @@ type set struct {
 
 // sets lists the Statuses a rule sets on a Project. One known only when the
 // workflow runs leads nowhere livw can draw.
-func sets(n *graph.Node, project string) []set {
+func sets(n *graph.Node, project declare.Project) []set {
 	var out []set
 	for _, s := range n.Job.Steps {
 		for _, a := range s.Actions {
 			status := a.Op.Arg(catalog.Option)
-			if a.Op.Field != catalog.StatusField || status == "" || strings.Contains(status, "$") || a.Op.Arg(catalog.Project) != project {
+			if a.Op.Field != catalog.StatusField || status == "" || strings.Contains(status, "$") {
+				continue
+			}
+			if p, ok := declare.ProjectOf([]declare.Project{project}, a.Op); !ok || p.Name != project.Name {
 				continue
 			}
 			out = append(out, set{status, s.If, a.Purpose, a.Raw})
@@ -112,13 +116,13 @@ func sets(n *graph.Node, project string) []set {
 
 // transitions adds a transition for each Status a rule sets, from each place
 // the lifecycle says an issue reaches the rule from.
-func (r *renderer) transitions(m *machine) {
+func (r *renderer) transitions(m *machine, p declare.Project) {
 	for _, n := range r.graph.InOrder() {
-		calls := sets(n, m.Project)
+		calls := sets(n, p)
 		if len(calls) == 0 {
 			continue
 		}
-		from, person, origins := r.sources(n, m.Project)
+		from, person, origins := r.sources(n, p)
 		for _, c := range calls {
 			t := transition{
 				Rule: n.Job.Name, Href: "rule/" + n.Key + ".html", Trigger: r.trigger(n),
@@ -141,7 +145,7 @@ func (r *renderer) transitions(m *machine) {
 // breaks: an issue event there is started by a person or an outside app, as
 // the lifecycle marks it, and any other event (a schedule, a dispatch) is
 // named as it is.
-func (r *renderer) sources(n *graph.Node, project string) (from []string, person bool, origins []string) {
+func (r *renderer) sources(n *graph.Node, project declare.Project) (from []string, person bool, origins []string) {
 	seen := map[*graph.Node]bool{n: true}
 	var walk func(m *graph.Node)
 	walk = func(m *graph.Node) {
