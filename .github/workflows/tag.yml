@@ -1,7 +1,8 @@
 # livw: enabled
 name: Tag
 
-# Tags the head of main as a release and starts the Release workflow on the tag.
+# Tags the head of main as a release and starts Tag CI on the tag: once it
+# passes, 検証 marks the issues Verified and starts the Release.
 # Run it from main with the version to release.
 on:
   workflow_dispatch:
@@ -20,13 +21,13 @@ concurrency:
 jobs:
   # どの版を出すかは owner が決める。
   tag:
-    name: 版を指定して手で動かしたら、main の先頭にタグを付けてリリースを始める
+    name: 版を指定して手で動かしたら、main の先頭にタグを付けてタグの CI を始める
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ github.sha }}
     permissions:
       contents: write # create the tag
-      actions: write # start the Release workflow
+      actions: write # start Tag CI
     steps:
       - name: Tag the head of main
         env:
@@ -52,14 +53,14 @@ jobs:
           gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$object" --silent
           echo "Tagged $SHA as $VERSION" >> "$GITHUB_STEP_SUMMARY"
 
-      # A tag made with GITHUB_TOKEN starts no workflow, so the release is
+      # A tag made with GITHUB_TOKEN starts no workflow, so its CI is
       # started by hand, on the tag.
-      - name: Start the release
+      - name: Start the tag's CI
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
-        run: gh workflow run release.yml --ref "$VERSION"
+        run: gh workflow run tag-ci.yml --ref "$VERSION"
 
   # ステージングに出た段階を Issue に残す。検証は、その先の段階。
   staging:

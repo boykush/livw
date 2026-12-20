@@ -1,0 +1,39 @@
+name: Tag CI
+
+# CI's checks on a version's tag, before it is released. The Tag workflow
+# starts it on the tag it made, as a tag made with GITHUB_TOKEN starts no push
+# workflow; a tag pushed by hand starts it itself. Once it passes, 検証 marks
+# the issues the tag brings Verified and starts the Release.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: check
+    # Started by hand, it checks only where it was started on a version's tag.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checkout
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Same toolchain source of truth as CI (.mise.toml). Cache is disabled, as
+      # what passes here is what gets released.
+      - name: Setup mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: go golangci-lint
+          cache: false
+
+      # The same checks CI runs (fmt/vet/lint/tidy/build/test).
+      - name: Check
+        run: mise run check
