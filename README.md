@@ -83,8 +83,8 @@ The workflows are read; the resources they rely on on GitHub are declared beside
 Each Project has a folder `.github/livw/projects/<name>/`, and its `project.yaml` declares the options of the Project's single-select fields, such as Status. livw reads only that file, so a README or anything else can sit beside it. A Status is state the workflows derive and set; unlike a label, no rule starts on it.
 
 ```yaml
-owner: boykush # the user or organization the Project belongs to
-number: 6 # as in its URL
+owner: boykush-org # the user or organization the Project belongs to
+number: 1 # as in its URL
 fields:
   Status:
     options: # in the order the Project shows them
