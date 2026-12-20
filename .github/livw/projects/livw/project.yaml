@@ -2,6 +2,8 @@
 # derived: workflows set it, none starts on it. `livw apply` keeps each
 # option's id, so issues keep their Status. apply.yml applies it with the
 # boykush-projects App's token, as GITHUB_TOKEN reaches no Project.
+# from names the Status an issue may move to an option from: livw draws
+# those transitions, and `livw apply` sends no from to GitHub.
 owner: boykush-org
 number: 1
 fields:
@@ -10,8 +12,13 @@ fields:
       - name: Backlog
       - name: Implementing
         description: This is being implemented
+        from: [Backlog]
       - name: Merged
+        from: [Implementing]
       - name: Staging
+        from: [Merged]
       - name: Verified
+        from: [Staging]
       - name: Done
+        from: [Verified]
     remove: [Todo] # Backlog takes its place
