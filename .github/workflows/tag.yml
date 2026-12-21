@@ -72,43 +72,30 @@ jobs:
 
   # ステージングに出た段階を Issue に残す。検証は、その先の段階。
   staging:
-    name: タグを付けたら、前のタグからの差分の Issue に release/staging を付け、Staging にする
+    name: タグを付けたら、release/merged の Issue に release/staging を付け、Staging にする
     needs: tag
     runs-on: ubuntu-latest
     permissions:
-      contents: read # compare the tags, and checkout for the gh version .mise.toml pins
+      contents: read # checkout for the gh version .mise.toml pins
       id-token: write # sign the App's token through KMS
-      issues: write # label the issues
-      pull-requests: read # read which pull requests the commits came in by, and the issues they close
+      issues: write # read and label the issues
     steps:
       - name: Label the issues the release brings
         id: issues
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ inputs.version }}
-          SHA: ${{ needs.tag.outputs.sha }}
         run: |
           set -euo pipefail
-          # The release before this one: the highest version tag below it. The first release has none.
-          prev=$(gh api "repos/$GH_REPO/tags?per_page=100" --jq '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
-            | { cat; echo "$VERSION"; } | sort -uV | grep -B1 -x "$VERSION" | grep -vx "$VERSION" || true)
-          if [ -z "$prev" ]; then echo "no release before $VERSION"; exit 0; fi
-          # Each commit since then, merge commits included, names the pull request it came in by.
-          prs=$(for sha in $(gh api "repos/$GH_REPO/compare/$prev...$SHA" --jq '.commits[].sha'); do
-            gh api "repos/$GH_REPO/commits/$sha/pulls" --jq '.[] | select(.merged_at != null) | .number'
-          done | sort -un)
-          refs=""
-          for pr in $prs; do
-            # Closes owner/repo#N links an issue elsewhere, whose number means another issue here.
-            refs+=$(gh pr view "$pr" --json closingIssuesReferences --jq '.closingIssuesReferences[]
-              | select(.repository.owner.login + "/" + .repository.name == env.GH_REPO)')
-          done
-          for n in $(jq -r .number <<< "$refs" | sort -un); do
+          # The stage before labelled them release/merged, and this one has not yet. The REST list reads
+          # the labels themselves, not the search index, which lags behind the labels just added.
+          refs=$(gh api --paginate "repos/$GH_REPO/issues?state=all&labels=release/merged&per_page=100" --jq '.[]
+            | select(.pull_request == null and all(.labels[]; .name != "release/staging")) | {number, url: .html_url}')
+          for n in $(jq -r .number <<< "$refs"); do
             # livw: ステージングに出たことを残す。
             gh issue edit "$n" --add-label release/staging
           done
-          echo "urls=$(jq -r .url <<< "$refs" | sort -u | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+          echo "urls=$(jq -r .url <<< "$refs" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
 
       - if: steps.issues.outputs.urls != ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,43 +149,30 @@ jobs:
 
   # 検証が済んだ段階を Issue に残す。続けてリリースする。
   verified:
-    name: タグの CI が通ったら、そのタグの差分の Issue に release/verified を付け、Verified にする
-    needs: [tag, staging, check]
+    name: タグの CI が通ったら、release/staging の Issue に release/verified を付け、Verified にする
+    needs: [staging, check]
     runs-on: ubuntu-latest
     permissions:
-      contents: read # compare the tags, and checkout for the gh version .mise.toml pins
+      contents: read # checkout for the gh version .mise.toml pins
       id-token: write # sign the App's token through KMS
-      issues: write # label the issues
-      pull-requests: read # read which pull requests the commits came in by, and the issues they close
+      issues: write # read and label the issues
     steps:
       - name: Label the issues the release brings
         id: issues
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ inputs.version }}
-          SHA: ${{ needs.tag.outputs.sha }}
         run: |
           set -euo pipefail
-          # The release before this one: the highest version tag below it. The first release has none.
-          prev=$(gh api "repos/$GH_REPO/tags?per_page=100" --jq '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
-            | { cat; echo "$VERSION"; } | sort -uV | grep -B1 -x "$VERSION" | grep -vx "$VERSION" || true)
-          if [ -z "$prev" ]; then echo "no release before $VERSION"; exit 0; fi
-          # Each commit since then, merge commits included, names the pull request it came in by.
-          prs=$(for sha in $(gh api "repos/$GH_REPO/compare/$prev...$SHA" --jq '.commits[].sha'); do
-            gh api "repos/$GH_REPO/commits/$sha/pulls" --jq '.[] | select(.merged_at != null) | .number'
-          done | sort -un)
-          refs=""
-          for pr in $prs; do
-            # Closes owner/repo#N links an issue elsewhere, whose number means another issue here.
-            refs+=$(gh pr view "$pr" --json closingIssuesReferences --jq '.closingIssuesReferences[]
-              | select(.repository.owner.login + "/" + .repository.name == env.GH_REPO)')
-          done
-          for n in $(jq -r .number <<< "$refs" | sort -un); do
+          # The stage before labelled them release/staging, and this one has not yet. The REST list reads
+          # the labels themselves, not the search index, which lags behind the labels just added.
+          refs=$(gh api --paginate "repos/$GH_REPO/issues?state=all&labels=release/staging&per_page=100" --jq '.[]
+            | select(.pull_request == null and all(.labels[]; .name != "release/verified")) | {number, url: .html_url}')
+          for n in $(jq -r .number <<< "$refs"); do
             # livw: 検証が済んだことを残す。
             gh issue edit "$n" --add-label release/verified
           done
-          echo "urls=$(jq -r .url <<< "$refs" | sort -u | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+          echo "urls=$(jq -r .url <<< "$refs" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
 
       - if: steps.issues.outputs.urls != ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -254,43 +228,30 @@ jobs:
 
   # 出た版に入った Issue を、終わりにする。
   released:
-    name: タグのリリースが公開されたら、そのタグの差分の Issue に release/released を付け、Done にする
-    needs: [tag, release]
+    name: タグのリリースが公開されたら、release/verified の Issue に release/released を付け、Done にする
+    needs: release
     runs-on: ubuntu-latest
     permissions:
-      contents: read # compare the tags, and checkout for the gh version .mise.toml pins
+      contents: read # checkout for the gh version .mise.toml pins
       id-token: write # sign the App's token through KMS
-      issues: write # label the issues
-      pull-requests: read # read which pull requests the commits came in by, and the issues they close
+      issues: write # read and label the issues
     steps:
       - name: Label the issues the release brings
         id: issues
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ inputs.version }}
-          SHA: ${{ needs.tag.outputs.sha }}
         run: |
           set -euo pipefail
-          # The release before this one: the highest version tag below it. The first release has none.
-          prev=$(gh api "repos/$GH_REPO/tags?per_page=100" --jq '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
-            | { cat; echo "$VERSION"; } | sort -uV | grep -B1 -x "$VERSION" | grep -vx "$VERSION" || true)
-          if [ -z "$prev" ]; then echo "no release before $VERSION"; exit 0; fi
-          # Each commit since then, merge commits included, names the pull request it came in by.
-          prs=$(for sha in $(gh api "repos/$GH_REPO/compare/$prev...$SHA" --jq '.commits[].sha'); do
-            gh api "repos/$GH_REPO/commits/$sha/pulls" --jq '.[] | select(.merged_at != null) | .number'
-          done | sort -un)
-          refs=""
-          for pr in $prs; do
-            # Closes owner/repo#N links an issue elsewhere, whose number means another issue here.
-            refs+=$(gh pr view "$pr" --json closingIssuesReferences --jq '.closingIssuesReferences[]
-              | select(.repository.owner.login + "/" + .repository.name == env.GH_REPO)')
-          done
-          for n in $(jq -r .number <<< "$refs" | sort -un); do
+          # The stage before labelled them release/verified, and this one has not yet. The REST list reads
+          # the labels themselves, not the search index, which lags behind the labels just added.
+          refs=$(gh api --paginate "repos/$GH_REPO/issues?state=all&labels=release/verified&per_page=100" --jq '.[]
+            | select(.pull_request == null and all(.labels[]; .name != "release/released")) | {number, url: .html_url}')
+          for n in $(jq -r .number <<< "$refs"); do
             # livw: リリースに入ったことを残す。
             gh issue edit "$n" --add-label release/released
           done
-          echo "urls=$(jq -r .url <<< "$refs" | sort -u | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+          echo "urls=$(jq -r .url <<< "$refs" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
 
       - if: steps.issues.outputs.urls != ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
