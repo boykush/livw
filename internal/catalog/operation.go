@@ -352,7 +352,31 @@ var apiFlags = map[string]bool{
 	"--silent": false, "--paginate": false, "--slurp": false, "--include": false, "-i": false, "--verbose": false,
 }
 
+// Request is a call gh api makes, as far as it can be told without running
+// it. Path has the repository the workflow runs in as {owner}/{repo}, and
+// Method is the one gh sends where the call names none.
+type Request struct {
+	Method, Path string
+	Fields       map[string][]string
+}
+
 func parseAPI(args []string) (op Operation, ok bool, err error) {
+	req, err := ReadAPI(args)
+	if err != nil {
+		return op, true, err
+	}
+	if op, ok, err := parseProjectAPI(req); ok {
+		return op, true, err
+	}
+	if !strings.Contains(req.Path+"/", "/issues/") {
+		return op, false, nil
+	}
+	op, err = parseREST(req.Method, req.Path, req.Fields)
+	return op, true, err
+}
+
+// ReadAPI reads the arguments of gh api, after the word api.
+func ReadAPI(args []string) (Request, error) {
 	var method, path string
 	fields := map[string][]string{}
 	args = detach(args)
@@ -365,7 +389,7 @@ func parseAPI(args []string) (op Operation, ok bool, err error) {
 		carries := slices.Contains([]string{"-X", "--method", "-f", "-F", "--field", "--raw-field"}, a)
 		if (takes || carries) && !inline {
 			if i+1 >= len(args) {
-				return op, true, fmt.Errorf("gh api %s needs a value", a)
+				return Request{}, fmt.Errorf("gh api %s needs a value", a)
 			}
 			i++
 			value = args[i]
@@ -379,31 +403,81 @@ func parseAPI(args []string) (op Operation, ok bool, err error) {
 			fields[k] = append(fields[k], v)
 		case quiet:
 		case strings.HasPrefix(a, "-"):
-			return op, true, fmt.Errorf("gh api has no option %s", a)
+			return Request{}, fmt.Errorf("gh api has no option %s", a)
 		case path == "":
 			path, _, _ = strings.Cut("/"+strings.Trim(repoVar.ReplaceAllString(a, "{owner}/{repo}"), "/"), "?")
 			// repos/ is always followed by two names, so one variable holds both.
 			path = oneVar.ReplaceAllString(path, "/repos/{owner}/{repo}/issues")
 		default:
-			return op, true, fmt.Errorf("gh api: unexpected %q", a)
+			return Request{}, fmt.Errorf("gh api: unexpected %q", a)
 		}
 	}
-	if !strings.Contains(path+"/", "/issues/") {
-		return op, false, nil
-	}
-	op, err = parseREST(method, path, fields)
-	return op, true, err
-}
-
-var oneVar = regexp.MustCompile(`^/repos/\$\{?\w+\}?/issues`)
-
-func parseREST(method, path string, fields map[string][]string) (Operation, error) {
 	if method == "" {
 		method = "GET"
 		if len(fields) > 0 {
 			method = "POST"
 		}
 	}
+	return Request{method, path, fields}, nil
+}
+
+var oneVar = regexp.MustCompile(`^/repos/\$\{?\w+\}?/issues`)
+
+// projectItems are the calls that change an issue's place on a Project, of an
+// organization's or a user's. The Project is named by its owner and number, as
+// gh project names it.
+var projectItems = []string{
+	"/orgs/{org}/projectsV2/{project_number}/items",
+	"/users/{username}/projectsV2/{project_number}/items",
+}
+
+// parseProjectAPI reads a call about the items of a Project. ok is false for
+// any other: one about a Project's views, fields or drafts is no business of
+// livw's. A GET is a look at the issues a Project holds, read as a GET of an
+// issue is. A PATCH takes its field and option by id, which says nothing to a
+// reader: an annotation names them with field= and value=.
+func parseProjectAPI(req Request) (op Operation, ok bool, err error) {
+	for _, items := range projectItems {
+		_, all := match(items, req.Path)
+		_, one := match(items+"/{item_id}", req.Path)
+		if !all && !one {
+			continue
+		}
+		name := req.Method + " " + items
+		if one {
+			name += "/{item_id}"
+		}
+		parts := strings.Split(req.Path, "/")
+		op := Operation{Surface: REST, Name: name, Owner: parts[2], Effects: []Effect{{Kind: Project, Arg: parts[4]}}}
+		switch {
+		case req.Method == "GET":
+			op.Effects = []Effect{{Kind: Read}}
+		case req.Method == "POST" && all, req.Method == "DELETE" && one:
+		case req.Method == "PATCH" && one:
+			field, option := lastOf(req.Fields["field"]), lastOf(req.Fields["value"])
+			if (field == "") != (option == "") {
+				return Operation{}, true, fmt.Errorf("%s: write field= and value= together, such as -f field=Status -f value=Todo", name)
+			}
+			if option != "" {
+				op.Field = field
+				op.Effects = append(op.Effects, Effect{Option, option})
+			}
+		default:
+			return Operation{}, false, nil
+		}
+		return op, true, nil
+	}
+	return Operation{}, false, nil
+}
+
+func lastOf(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	return values[len(values)-1]
+}
+
+func parseREST(method, path string, fields map[string][]string) (Operation, error) {
 	if method == "GET" && strings.HasPrefix(path, "/repos/") {
 		return Operation{Surface: REST, Name: "GET " + path, Effects: []Effect{{Kind: Read}}}, nil
 	}
@@ -497,6 +571,21 @@ var mutations = map[string]mutation{
 	"addProjectV2ItemById":          {Project, "project", false},
 	"updateProjectV2ItemFieldValue": {Project, "project", true},
 	"createLinkedBranch":            {Branch, "", false},
+	// Replacing the assignees is read as assigning them, as a PUT of the
+	// labels is read as adding them.
+	"replaceActorsForAssignable":  {Assign, "assignee", false},
+	"setIssueFieldValue":          {Field, "", false},
+	"createIssueFieldValue":       {Field, "", false},
+	"updateIssueFieldValue":       {Field, "", false},
+	"deleteIssueFieldValue":       {Unfield, "", false},
+	"reprioritizeSubIssue":        {Relate, "", false},
+	"unmarkIssueAsDuplicate":      {Relate, "", false},
+	"deleteProjectV2Item":         {Project, "project", false},
+	"archiveProjectV2Item":        {Project, "project", false},
+	"unarchiveProjectV2Item":      {Project, "project", false},
+	"updateProjectV2ItemPosition": {Project, "project", false},
+	// Clearing a field's value sets no option, so it says no Status.
+	"clearProjectV2ItemFieldValue": {Project, "project", false},
 }
 
 // ProjectMutation says whether a mutation changes an issue's place on a

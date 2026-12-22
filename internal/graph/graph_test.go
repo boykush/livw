@@ -162,6 +162,82 @@ jobs:
 	}
 }
 
+// The API that dispatches a workflow by its file leads where gh workflow run
+// does: to the rule waiting for that run's end.
+func TestDispatchingByTheAPILeadsWhereGhWorkflowRunDoes(t *testing.T) {
+	const act = "    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          # livw: Marks it.\n          gh issue edit \"$N\" --add-label %s\n"
+	waiting, problems := workflow.Parse("verified.yml", []byte("on:\n  workflow_run:\n    workflows: [release.yml]\n    types: [completed]\njobs:\n  verified:\n"+fmt.Sprintf(act, "verified")))
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	for _, start := range []string{
+		"gh workflow run release.yml",
+		"gh api -X POST repos/{owner}/{repo}/actions/workflows/release.yml/dispatches -f ref=main",
+	} {
+		src := "on: workflow_dispatch\njobs:\n  tag:\n    runs-on: ubuntu-latest\n    steps:\n      - run: " + start + "\n" +
+			"  staging:\n    needs: tag\n" + fmt.Sprintf(act, "staging")
+		w, problems := workflow.Parse("tag.yml", []byte(src))
+		if len(problems) > 0 {
+			t.Fatal(problems)
+		}
+		g := Build([]*workflow.Workflow{w, waiting}, config.Kinds{})
+		var by []string
+		for _, l := range g.Before(g.Nodes[len(g.Nodes)-1].In[0]) {
+			by = append(by, l.Node.Key+":"+string(l.Starts))
+		}
+		if !slices.Equal(by, []string{"tag.staging:yes"}) {
+			t.Errorf("%s: led to by %v", start, by)
+		}
+	}
+}
+
+// A repository_dispatch leads to each rule that starts on its name, or on
+// every name, even when GITHUB_TOKEN raises it. One whose name is known only
+// at run time, or sent to another repository, leads nowhere.
+func TestRepositoryDispatchLeadsToTheRulesOfItsName(t *testing.T) {
+	const act = "    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          # livw: Marks it.\n          gh issue edit \"$N\" --add-label %s\n"
+	var rules []*workflow.Workflow
+	for name, on := range map[string]string{
+		"deploy":   "repository_dispatch:\n    types: [deploy]",
+		"rollback": "repository_dispatch:\n    types: [rollback]",
+		"any":      "repository_dispatch",
+	} {
+		w, problems := workflow.Parse(name+".yml", []byte("on:\n  "+on+"\njobs:\n  j:\n"+fmt.Sprintf(act, name)))
+		if len(problems) > 0 {
+			t.Fatal(problems)
+		}
+		rules = append(rules, w)
+	}
+	for call, want := range map[string][]string{
+		"gh api repos/{owner}/{repo}/dispatches -f event_type=deploy":    {"any.j", "deploy.j"},
+		"gh api repos/{owner}/{repo}/dispatches -f event_type=release":   {"any.j"},
+		"gh api repos/{owner}/{repo}/dispatches -f event_type=\"$TYPE\"": nil,
+		"gh api repos/acme/other/dispatches -f event_type=deploy":        nil,
+	} {
+		src := "on:\n  issues:\n    types: [opened]\njobs:\n  send:\n    runs-on: ubuntu-latest\n    steps:\n" +
+			"      - run: |\n          # livw: Marks it.\n          gh issue edit \"$N\" --add-label sent\n          " + call + "\n" +
+			"        env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
+		w, problems := workflow.Parse("send.yml", []byte(src))
+		if len(problems) > 0 {
+			t.Fatal(problems)
+		}
+		g := Build(append([]*workflow.Workflow{w}, rules...), config.Kinds{})
+		var got []string
+		for _, e := range g.Nodes[0].Out {
+			for _, l := range g.Next(e) {
+				if l.Starts != StartsYes {
+					t.Errorf("%s: %s may not start", call, l.Node.Key)
+				}
+				got = append(got, l.Node.Key)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: leads to %v, want %v", call, got, want)
+		}
+	}
+}
+
 // starts lists what a one-rule workflow starts on.
 func starts(t *testing.T, on, cond string) []string {
 	t.Helper()
