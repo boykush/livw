@@ -113,8 +113,8 @@ func TestPictureOfOneRule(t *testing.T) {
 		return out
 	}
 	for key, want := range map[string][]string{
+		// Cleanup closes as not planned, which this rule's condition rules out.
 		"document-features.document": {
-			"before close-silent-issues.close > state issues.closed yes",
 			"job document > state issues.opened yes",
 			"state issues.closed > job document yes",
 			"state issues.opened > next triage-new-issues.triage no",
@@ -226,10 +226,44 @@ func TestConditionsHaveWords(t *testing.T) {
 			"a && !(b || c)", "a == 'x' && a != 'x'", "a < 1 && a <= 1 && a > 1 && a >= 1", "a && !b",
 			"contains(a, 'x') && !contains(a, 'x')", "startsWith(a, 'x') || endsWith(a, 'x')", "!startsWith(a, 'x') || !endsWith(a, 'x')",
 			`contains(fromJSON('["x"]'), a) && !contains(fromJSON('["x"]'), a)`, "always()",
+			"success() || failure() || cancelled() || !always()", "contains('x,y', a) && !contains('x,y', a)",
+			"contains(join(github.event.issue.labels.*.name, ','), 'x')",
 		} {
 			if c := r.condition(src); len(c.Clauses) == 0 {
 				t.Errorf("%s: %s has no words", lang, src)
 			}
+		}
+	}
+}
+
+// The state of the steps before, a property looked for in a string written
+// out, and a label looked for in the labels joined into one, each have words.
+func TestConditionsInWords(t *testing.T) {
+	r := &renderer{cfg: config.Config{Lang: i18n.English}}
+	for src, want := range map[string]string{
+		"!cancelled() && failure()":                                         "not Run cancelled and A step before failed",
+		"contains('opened,edited', github.event.action)":                    "Activity is part of opened,edited",
+		"contains(toJSON(github.event.issue.labels.*.name), 'ready')":       "Label contains ready",
+		"GitHub.Event.Workflow_Run.Conclusion == 'success'":                 "Run conclusion = success",
+		"github.event.pull_request.draft && github.ref_name != 'main'":      "PR draft is set and Ref name ≠ main",
+		"startswith(github.event.pull_request.head.ref, 'release/')":        "PR branch starts with release/",
+		"github.event.sender.login == github.repository_owner":              "Sender = Repository owner",
+		"github.event.review.state == 'approved' || github.base_ref == 'x'": "Review state = approved or PR base branch = x",
+	} {
+		var got []string
+		for _, c := range r.condition(src).Clauses {
+			if c.Join != "" {
+				got = append(got, c.Join)
+				continue
+			}
+			var words []string
+			for _, t := range c.Test {
+				words = append(words, t.Text)
+			}
+			got = append(got, c.Before+strings.Join(words, " ")+c.After)
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("%s: got %s, want %s", src, s, want)
 		}
 	}
 }

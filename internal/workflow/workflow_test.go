@@ -503,3 +503,15 @@ func TestAboutIssues(t *testing.T) {
 		}
 	}
 }
+
+// ${{ }} round a part of an if: makes GitHub read it all as text, which always
+// holds: the check says so, and how to write it.
+func TestPartialExpressionIsReported(t *testing.T) {
+	for _, cond := range []string{"${{ github.actor == 'a' }} && ${{ github.event.action == 'b' }}", "${{ github.event.label.name }} == 'y'"} {
+		src := "on: issues\njobs:\n  a:\n    if: " + cond + "\n    steps:\n      - run: |\n          # livw: Seen first.\n          gh issue pin 1\n"
+		_, problems := Parse("a.yml", []byte(src))
+		if len(problems) != 1 || !strings.Contains(problems[0].Message, "always holds") {
+			t.Errorf("%s: %v", cond, problems)
+		}
+	}
+}

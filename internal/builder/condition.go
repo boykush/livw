@@ -61,6 +61,20 @@ var names = map[string]string{
 	"github.event.comment.body":               "comment",
 	"github.event.comment.user.login":         "commenter",
 	"github.event.comment.author_association": "commenter-role",
+	"github.event.sender.login":               "sender",
+	"github.repository_owner":                 "owner",
+	"github.ref_name":                         "ref-name",
+	"github.head_ref":                         "pr-head",
+	"github.base_ref":                         "pr-base",
+	"github.event.pull_request.labels.*.name": "pr-label",
+	"github.event.pull_request.user.login":    "pr-author",
+	"github.event.pull_request.draft":         "pr-draft",
+	"github.event.pull_request.head.ref":      "pr-head",
+	"github.event.pull_request.base.ref":      "pr-base",
+	"github.event.review.state":               "review-state",
+	"github.event.workflow_run.conclusion":    "run-conclusion",
+	"github.event.release.prerelease":         "prerelease",
+	"github.event.release.tag_name":           "release-tag",
 }
 
 // condition puts an `if:` into words. One livw cannot parse, such as a string
@@ -93,6 +107,8 @@ func (r *renderer) condition(src string) *condition {
 			continue
 		case expr.Code:
 			test = []token{{Kind: "code", Text: t.Code}}
+		case expr.Success, expr.Failure, expr.Cancelled, expr.Always:
+			test = []token{{Kind: "prop", Text: i18n.T(r.cfg.Lang, "status."+string(t.Op))}}
 		default:
 			test = []token{r.operand(t.Left), {Kind: "op", Text: i18n.T(r.cfg.Lang, "op."+string(t.Op))}}
 			for _, o := range t.Right {

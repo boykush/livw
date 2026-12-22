@@ -86,11 +86,11 @@ func (r *renderer) picture(n *graph.Node) picture {
 	}
 	if len(n.After) == 0 {
 		for _, in := range n.In {
-			p.line(r.before(&p, n, in), job, "yes")
+			p.line(r.before(&p, n, in, n), job, "yes")
 		}
 	}
 	for _, from := range n.From {
-		p.line(r.before(&p, n, from), job, "from")
+		p.line(r.before(&p, n, from, nil), job, "from")
 	}
 	for _, e := range n.Out {
 		next, waiting := others(r.graph.Next(e), n), others(r.graph.Waiting(e), n)
@@ -112,8 +112,10 @@ func (r *renderer) picture(n *graph.Node) picture {
 	return p
 }
 
-// before draws a state the rule works on, and who puts an issue there.
-func (r *renderer) before(p *picture, n *graph.Node, port graph.Port) *box {
+// before draws a state the rule works on, and who puts an issue there. to is
+// the rule where it starts there, whose conditions who puts it there has to
+// meet, and nil where the rule waits for an issue in the state.
+func (r *renderer) before(p *picture, n *graph.Node, port graph.Port, to *graph.Node) *box {
 	b := r.state(port)
 	if port.Event == "schedule" {
 		// One line for each cron, with the expression behind the words.
@@ -125,7 +127,7 @@ func (r *renderer) before(p *picture, n *graph.Node, port graph.Port) *box {
 	}
 	b.People = catalog.ByPeople(port.Event)
 	s := p.box(b)
-	for _, l := range others(r.graph.Before(port), n) {
+	for _, l := range others(r.graph.Before(port, to), n) {
 		if l.Starts != graph.StartsNo {
 			s.People = false
 			p.line(p.box(neighbour("before ", l.Node)), s, string(l.Starts))

@@ -57,8 +57,9 @@
     shown.forEach(function (r) {
       r.out.forEach(function (e) {
         if (!has(e, kind)) return;
-        // A rule that would start itself is left out, as in internal/builder.
-        var next = ins.filter(function (i) { return i.rule !== r && meets(e, i.port); });
+        // A rule that would start itself is left out, as in internal/builder,
+        // and so is one whose conditions the event cannot meet.
+        var next = ins.filter(function (i) { return i.rule !== r && meets(e, i.port) && (e.not || []).indexOf(i.rule.key) === -1; });
         if (!e.state && (!next.length || e.starts === 'no')) return;
         var s = state(e);
         if (e.starts !== 'no') s.people = false;
