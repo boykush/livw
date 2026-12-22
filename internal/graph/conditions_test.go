@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -177,5 +178,30 @@ jobs:
 	want := []string{"issues.labeled:bug", "issue_comment.*"}
 	if !slices.Equal(got, want) {
 		t.Errorf("starts on %v, want %v", got, want)
+	}
+}
+
+// The lifecycle draws an event apart by what the rule raising it writes out,
+// so the values go out with it; one known only at run time does not.
+func TestAnEventCarriesWhatItWrites(t *testing.T) {
+	for does, want := range map[string]string{
+		`gh issue close "$N" --reason "not planned"`: `{"github.event.issue.state_reason":"not_planned"}`,
+		`gh issue edit "$N" --add-assignee bob`:      `{"github.event.assignee.login":"bob"}`,
+		`gh issue edit "$N" --add-assignee @me`:      `null`,
+		`gh issue close "$N" --reason "$WHY"`:        `null`,
+	} {
+		w, _ := workflow.Parse("s.yml", []byte(`on: workflow_dispatch
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          # livw: Does it.
+          `+does+"\n"))
+		g := Build([]*workflow.Workflow{w}, config.Kinds{})
+		data, err := json.Marshal(g.Nodes[0].Out[0].Values)
+		if err != nil || string(data) != want {
+			t.Errorf("%s: writes %s, want %s", does, data, want)
+		}
 	}
 }

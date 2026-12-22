@@ -316,7 +316,7 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 // words are the ones the drawing script writes.
 func (r *renderer) words() map[string]string {
 	out := map[string]string{}
-	for _, k := range []string{"outside", "fit", "full", "stops", "unknown", "approval"} {
+	for _, k := range []string{"outside", "fit", "full", "stops", "unknown", "approval", "written"} {
 		out[k] = i18n.T(r.cfg.Lang, "map."+k)
 	}
 	for _, k := range []string{"if", "then"} {

@@ -28,6 +28,7 @@ var ja = map[string]string{
 	"map.from":         "対象の状態",
 	"map.stops":        "起動しない（GITHUB_TOKEN）",
 	"map.approval":     "承認後に起動（GITHUB_TOKEN）",
+	"map.written":      "%s（%s）",
 	"map.unknown":      "トークン不明",
 	"map.outside":      "人・外部アプリ",
 	"map.fit":          "全体表示",

@@ -10,6 +10,14 @@
   // a merge or a comment on a pull request, is a state of its own.
   function wordOf(p) { return p.only ? p.event + '#' + p.only : p.event; }
   function idOf(p) { return p.arg ? wordOf(p) + ':' + p.arg : wordOf(p); }
+  // writtenOf says the values a rule writes out with an event: a close's reason
+  // as gh gives it, "not planned".
+  function writtenOf(e) {
+    var v = e.values || {};
+    return Object.keys(v).sort().map(function (k) {
+      return k === 'github.event.issue.state_reason' ? v[k].replace(/_/g, ' ') : v[k];
+    }).join(', ');
+  }
   function field(name) { return form.elements[name] ? form.elements[name].value : ''; }
   function has(p, kind) { return p.kinds.indexOf(kind) !== -1; }
 
@@ -24,12 +32,18 @@
     // A chosen trigger leaves a workflow's other starts out.
     function starts(p) { return has(p, kind) && (!on || p.event === on); }
     var nodes = {}, edges = [], seen = {};
-    function state(p) {
+    // written says the values an event is drawn apart with, if any.
+    function state(p, written) {
       var id = 'state ' + idOf(p), ev = events[wordOf(p)];
+      // A run is said with the workflow it is of, and a dispatch with its name,
+      // as in internal/builder.
+      var title = p.arg && ev.named ? ev.named.replace('%s', p.arg) : p.arg || ev.text;
+      if (written) {
+        id += '=' + written;
+        title = LIVW.words.written.replace('%s', function () { return title; }).replace('%s', function () { return written; });
+      }
       return nodes[id] || (nodes[id] = {
-        // A run is said with the workflow it is of, and a dispatch with its name,
-        // as in internal/builder.
-        id: id, type: 'state', title: p.arg && ev.named ? ev.named.replace('%s', p.arg) : p.arg || ev.text,
+        id: id, type: 'state', title: title,
         small: p.arg && !ev.named && p.event !== 'issues.labeled' ? ev.text : '', tone: ev.tone, code: p.event,
         people: !!ev.people, pressed: around === id,
         press: function () { around = around === id ? '' : id; apply(); save(); }
@@ -67,7 +81,11 @@
         var how = e.starts;
         if (how === 'approval' && next.length && next.every(function (i) { return i.port.target; })) how = 'no';
         if (!e.state && (!next.length || how === 'no')) return;
-        var s = state(e);
+        // Where what the rule writes out keeps a rule here from starting, the
+        // event is drawn apart with it, so no line through the state leads
+        // there: see Emit.Not and Emit.Values in internal/graph.
+        var cut = ins.some(function (i) { return i.rule !== r && meets(e, i.port) && (e.not || []).indexOf(i.rule.key) !== -1; });
+        var s = state(e, cut ? writtenOf(e) : '');
         if (how !== 'no') s.people = false;
         // A workflow opening an issue starts another life, not the next step of this one.
         link(nodes['r ' + r.key], s, next.length ? how : 'yes', e.event === 'issues.opened');
