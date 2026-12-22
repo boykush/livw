@@ -100,7 +100,7 @@ func (r *renderer) picture(n *graph.Node) picture {
 		s := p.box(r.state(e.Port))
 		p.line(job, s, "yes")
 		for _, l := range next {
-			p.line(s, p.box(neighbour("next ", l.Node)), string(e.Starts))
+			p.line(s, p.box(neighbour("next ", l.Node)), string(l.Starts))
 		}
 		for _, l := range waiting {
 			p.line(s, p.box(neighbour("next ", l.Node)), "from")
@@ -152,7 +152,7 @@ func (r *renderer) schedule(w *workflow.Workflow) (said, crons []string) {
 }
 
 func (r *renderer) state(port graph.Port) box {
-	b := box{ID: "state " + port.ID(), Type: "state", Title: i18n.Event(r.cfg.Lang, port.Event), Tone: catalog.ToneOf(port.Event), Code: port.Event}
+	b := box{ID: "state " + port.ID(), Type: "state", Title: i18n.Event(r.cfg.Lang, port.Word()), Tone: catalog.ToneOf(port.Event), Code: port.Event}
 	if port.Arg != "" {
 		b.Title, b.Small = port.Arg, b.Title
 		// A label on an issue is the state itself, so its name says it all.

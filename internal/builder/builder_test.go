@@ -122,9 +122,9 @@ func TestPictureOfOneRule(t *testing.T) {
 		// A rule leads only to where it leaves the issue, not where its sibling does.
 		"check-bug-reports.ask": {
 			"before triage-new-issues.triage > state issues.labeled:triage yes",
-			"job ask > state issue_comment.created yes",
+			"job ask > state issue_comment.created#issue yes",
 			"job ask > state issues.labeled:needs-info yes",
-			"state issue_comment.created > next resume-on-reply.resume no",
+			"state issue_comment.created#issue > next resume-on-reply.resume no",
 			"state issues.labeled:needs-info > next close-silent-issues.close from",
 			"state issues.labeled:needs-info > next resume-on-reply.resume from",
 			"state issues.labeled:triage > job ask yes",
@@ -981,6 +981,33 @@ func TestEveryEventIsDrawnByType(t *testing.T) {
 			}
 			if !strings.Contains(string(page), part) {
 				t.Errorf("%q: no %s on %s", conf, part, file)
+			}
+		}
+	}
+}
+
+// A rule that changes a pull request leads to the rule that starts on what it
+// did, and a merge is drawn as one, apart from a closing.
+func TestPictureOfAPullRequestRule(t *testing.T) {
+	for _, lang := range []i18n.Lang{"en", "ja"} {
+		g := example(t, string(lang))
+		r := &renderer{cfg: config.Config{Lang: lang}, graph: g}
+		var got []string
+		for _, l := range r.picture(node(t, g, "merge-pull-requests.merge")).Lines {
+			got = append(got, l.From+" > "+l.To+" "+l.How)
+		}
+		slices.Sort(got)
+		want := []string{
+			"before approve-pull-requests.approve > state pull_request.labeled:ready-to-merge yes",
+			"job merge > state pull_request.closed#merged yes",
+			"state pull_request.labeled:ready-to-merge > job merge yes",
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s:\n%s", lang, strings.Join(got, "\n"))
+		}
+		for _, b := range r.picture(node(t, g, "merge-pull-requests.merge")).Boxes {
+			if b.ID == "state pull_request.closed#merged" && b.Title != i18n.Event(lang, "pull_request.merged") {
+				t.Errorf("%s: a merge is drawn as %q", lang, b.Title)
 			}
 		}
 	}

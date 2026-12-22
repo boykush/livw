@@ -1,0 +1,32 @@
+# livw: enabled
+name: 承認
+
+# PR は Issue の作業を運ぶ。承認されたら、マージしてよい。
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: read
+
+jobs:
+  # PR に要る承認は、ひとつだけ。
+  approve:
+    name: PR が承認されたら、マージ可にする
+    if: github.event.review.state == 'approved'
+    runs-on: ubuntu-latest
+    steps:
+      # GITHUB_TOKEN で付けると、マージするルールが動かない。
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: マージ可
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # livw: マージしてよいことを、誰にでも分かるようにする。
+          gh pr edit "$PR" --add-label ready-to-merge

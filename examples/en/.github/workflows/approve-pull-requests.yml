@@ -1,0 +1,33 @@
+# livw: enabled
+name: Approvals
+
+# A pull request carries an issue's work. Once someone approves it, it is
+# ready to land.
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: read
+
+jobs:
+  # An approval is the only sign-off a pull request needs here.
+  approve:
+    name: When a pull request is approved, mark it ready to merge
+    if: github.event.review.state == 'approved'
+    runs-on: ubuntu-latest
+    steps:
+      # GITHUB_TOKEN would label it without starting the rule that merges it.
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: Mark it ready to merge
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # livw: Lets anyone see it is cleared to land.
+          gh pr edit "$PR" --add-label ready-to-merge

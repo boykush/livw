@@ -399,7 +399,7 @@ func (w *words) variable(x *syntax.ParamExp) string {
 }
 
 var (
-	octokit  = regexp.MustCompile(`\.(?:rest\.)?issues\.(\w+)\s*\(`)
+	octokit  = regexp.MustCompile(`\.(?:rest\.)?(issues|pulls)\.(\w+)\s*\(`)
 	readOnly = regexp.MustCompile(`^(get|list|check)`)
 )
 
@@ -419,8 +419,8 @@ func (r *reader) javascript(script string, first int) []Action {
 		}
 		var names []string
 		for _, m := range octokit.FindAllStringSubmatch(l, -1) {
-			if !readOnly.MatchString(m[1]) {
-				names = append(names, "issues."+m[1])
+			if !readOnly.MatchString(m[2]) {
+				names = append(names, m[1]+"."+m[2])
 			}
 		}
 		names = append(names, catalog.Mutations(l)...)

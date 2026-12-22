@@ -9,9 +9,9 @@ import (
 	"github.com/boykush/livw/internal/workflow"
 )
 
-// leads says whether a rule that runs does leads to one that starts on on with
+// answers says whether a rule that runs does leads to one that starts on on with
 // the condition cond, and checks that each way of asking agrees.
-func leads(t *testing.T, does, on, cond string) bool {
+func answers(t *testing.T, does, on, cond string) bool {
 	t.Helper()
 	sender, problems := workflow.Parse("s.yml", []byte(`on: workflow_dispatch
 jobs:
@@ -121,13 +121,26 @@ func TestConditionsRuleOutLines(t *testing.T) {
 		{"issues:\n    types: [opened]\n  issue_comment:\n    types: [created]", "github.event.comment.body == '/x'", map[string]bool{
 			create: false, `gh issue comment "$N" --body /x`: true,
 		}},
+		// A pull request's are read as an issue's are.
+		{"pull_request:\n    types: [opened, labeled]", "github.event.label.name != 'x'", map[string]bool{
+			`gh pr edit "$N" --add-label x`: false, `gh pr edit "$N" --add-label y`: true, `gh pr edit "$N" --add-label "$L"`: true,
+		}},
+		{"pull_request:\n    types: [assigned]", "github.event.assignee.login == 'alice'", map[string]bool{
+			`gh pr edit "$N" --add-assignee bob`: false, `gh pr edit "$N" --add-assignee alice`: true,
+		}},
+		{"pull_request:\n    types: [milestoned]", "github.event.milestone.title == 'v2'", map[string]bool{
+			`gh pr edit "$N" --milestone v1`: false, `gh pr edit "$N" --milestone v2`: true,
+		}},
+		{"pull_request:\n    types: [closed]", "github.event.pull_request.merged && github.event.pull_request.state == 'closed'", map[string]bool{
+			`gh pr merge "$N"`: true, `gh pr close "$N"`: false,
+		}},
 		// Conditions on what only a run knows keep every line there was.
 		{"issues:\n    types: [labeled, closed]", "vars.ON == 'yes' && secrets.TOKEN != '' && steps.a.outputs.b == 'c' && github.actor != 'bot'", map[string]bool{
 			label + "x": true, `gh issue close "$N" --reason "not planned"`: true,
 		}},
 	} {
 		for does, want := range c.does {
-			if got := leads(t, does, c.on, c.cond); got != want {
+			if got := answers(t, does, c.on, c.cond); got != want {
 				t.Errorf("%s\n  %s\n  %s: leads %v, want %v", strings.ReplaceAll(c.on, "\n", " "), c.cond, does, got, want)
 			}
 		}

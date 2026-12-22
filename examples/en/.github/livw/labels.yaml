@@ -40,3 +40,8 @@
 - name: released
   color: 5319e7
   description: In a published release
+
+# Where a pull request stands, apart from the issue it carries the work of.
+- name: ready-to-merge
+  color: 0e8a16
+  description: Approved, and about to be merged

@@ -40,3 +40,8 @@
 - name: released
   color: 5319e7
   description: 公開したリリースに入った
+
+# PR の状態。PR が作業を運ぶ Issue の状態とは別。
+- name: ready-to-merge
+  color: 0e8a16
+  description: 承認済みで、マージを待つ

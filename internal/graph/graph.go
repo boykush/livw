@@ -23,13 +23,17 @@ type Port struct {
 	Arg   string `json:"arg,omitempty"` // the label, where the workflow names one
 	// Kinds are the kinds of issue this can happen for, Any included.
 	Kinds []string `json:"kinds"`
+	// Only narrows the event to the case a rule starts on, or an operation
+	// raises: a merge or a closing without one, a comment on a pull request or
+	// on an issue. Empty is every case. See catalog.OnlyMerged and the rest.
+	Only string `json:"only,omitempty"`
+	// Target marks a pull request's activity a workflow sees as
+	// pull_request_target: the same activity of the same pull request, run in
+	// the context of its base.
+	Target bool `json:"target,omitempty"`
 	// push marks a pull request's merge read from the push to the default
 	// branch: the event the workflow sees is the push.
 	push bool
-	// target marks a pull request's activity a workflow sees as
-	// pull_request_target: the same activity of the same pull request, run in
-	// the context of its base.
-	target bool
 }
 
 // merged is where a pull request's merge is drawn, whether a rule starts on its
@@ -39,9 +43,18 @@ const merged = "pull_request.closed"
 // ID names the state a port stands for, shared by every workflow touching it.
 func (p Port) ID() string {
 	if p.Arg == "" {
+		return p.Word()
+	}
+	return p.Word() + ":" + p.Arg
+}
+
+// Word is what the site's words for the port are found by: its event, with
+// the case it is narrowed to.
+func (p Port) Word() string {
+	if p.Only == "" {
 		return p.Event
 	}
-	return p.Event + ":" + p.Arg
+	return p.Event + "#" + p.Only
 }
 
 // Emit is a port a workflow's action raises.
@@ -66,7 +79,18 @@ const (
 	StartsYes     Starts = "yes"
 	StartsNo      Starts = "no" // raised by GITHUB_TOKEN, which starts no run
 	StartsUnknown Starts = "unknown"
+	// StartsApproval is a pull request's opening, new commits or reopening
+	// raised by GITHUB_TOKEN: GitHub makes the run of a pull_request workflow,
+	// and it waits until someone with write access approves it.
+	StartsApproval Starts = "approval"
 )
+
+// approved are the activities GITHUB_TOKEN raises a pull_request run for,
+// held for approval, as
+// https://github.com/github/docs/blob/main/data/reusables/actions/actions-do-not-trigger-workflows.md
+// says. Any other activity starts nothing, and pull_request_target, which the
+// exception does not name, nothing either.
+var approved = []string{"pull_request.opened", "pull_request.synchronize", "pull_request.reopened"}
 
 var startsBy = map[workflow.Token]Starts{
 	workflow.TokenOther:   StartsYes,
@@ -108,16 +132,18 @@ type Link struct {
 }
 
 const (
-	labelPath  = "github.event.label.name"
-	labelsPath = "github.event.issue.labels.*.name"
-	typePath   = "github.event.issue.type.name"
-	typedPath  = "github.event.type.name"
+	labelPath    = "github.event.label.name"
+	labelsPath   = "github.event.issue.labels.*.name"
+	prLabelsPath = "github.event.pull_request.labels.*.name"
+	typePath     = "github.event.issue.type.name"
+	typedPath    = "github.event.type.name"
 )
 
 // argPath is where the event says what it was about, for the events whose
 // subject makes a state of its own.
 var argPath = map[string]string{
 	"issues.labeled": labelPath, "issues.unlabeled": labelPath,
+	"pull_request.labeled": labelPath, "pull_request.unlabeled": labelPath,
 	"issues.typed": typedPath, "issues.untyped": typedPath,
 }
 
@@ -148,8 +174,10 @@ func Build(flows []*workflow.Workflow, kinds config.Kinds) *Graph {
 	for _, n := range g.Nodes {
 		for i := range n.Out {
 			for _, m := range g.Nodes {
-				if len(m.After) == 0 && slices.ContainsFunc(m.In, func(p Port) bool { return meets(n.Out[i].Port, p) }) && !g.reaches(n.Out[i], m) {
-					n.Out[i].Not = append(n.Out[i].Not, m.Key)
+				if len(m.After) == 0 && slices.ContainsFunc(m.In, func(p Port) bool { return meets(n.Out[i].Port, p) }) {
+					if _, ok := g.reaches(n.Out[i], m, m.In); !ok {
+						n.Out[i].Not = append(n.Out[i].Not, m.Key)
+					}
 				}
 			}
 		}
@@ -317,14 +345,22 @@ func (g *Graph) node(w *workflow.Workflow, j *workflow.Job) *Node {
 				}
 				n.Kinds = with(n.Kinds, kind)
 				n.In = addPort(n.In, start, kind)
-				for _, l := range required(p.conds, env) {
+				for _, l := range required(p.conds, env, labelsPath) {
 					n.From = addPort(n.From, labeled(l), kind)
+				}
+				for _, l := range required(p.conds, env, prLabelsPath) {
+					n.From = addPort(n.From, prLabeled(l), kind)
 				}
 				for _, a := range p.actions {
 					for _, e := range a.Op.Effects {
-						leaves := e.Kind == catalog.Unlabel || e.Kind == catalog.Read
-						if leaves && e.Arg != "" && !e.Dynamic() && !slices.Contains(kinds.Labels, e.Arg) {
+						known := e.Arg != "" && !e.Dynamic()
+						switch {
+						case !known:
+						case (e.Kind == catalog.Unlabel || e.Kind == catalog.Read) && !slices.Contains(kinds.Labels, e.Arg):
 							n.From = addPort(n.From, labeled(e.Arg), kind)
+						// A pull request's labels tell no kinds of issue apart.
+						case e.Kind == catalog.PRUnlabel || e.Kind == catalog.PRRead:
+							n.From = addPort(n.From, prLabeled(e.Arg), kind)
 						}
 						n.Out = addEmit(n.Out, e, p.token, kind, kinds)
 					}
@@ -332,7 +368,47 @@ func (g *Graph) node(w *workflow.Workflow, j *workflow.Job) *Node {
 			}
 		}
 	}
+	n.In = joinCases(n.In)
 	return n
+}
+
+// cases are the pairs of cases a rule's condition may tell apart.
+var cases = [][2]string{{catalog.OnlyMerged, catalog.OnlyUnmerged}, {catalog.OnlyPR, catalog.OnlyIssue}}
+
+// joinCases puts the two cases of an event back into one port where a rule
+// starts on both: its condition does not tell them apart.
+func joinCases(in []Port) []Port {
+	var out []Port
+	for _, p := range in {
+		p.Kinds = slices.Clone(p.Kinds)
+		for _, c := range cases {
+			if p.push || p.Only != c[0] && p.Only != c[1] {
+				continue
+			}
+			other := p
+			other.Only = c[0]
+			if p.Only == c[0] {
+				other.Only = c[1]
+			}
+			i := slices.IndexFunc(in, func(q Port) bool { return q.ID() == other.ID() && q.Target == p.Target && !q.push })
+			if i < 0 {
+				continue
+			}
+			p.Only = ""
+			for _, k := range in[i].Kinds {
+				p.Kinds = with(p.Kinds, k)
+			}
+		}
+		j := slices.IndexFunc(out, func(q Port) bool { return q.ID() == p.ID() && q.Target == p.Target && q.push == p.push })
+		if j < 0 {
+			out = append(out, p)
+			continue
+		}
+		for _, k := range p.Kinds {
+			out[j].Kinds = with(out[j].Kinds, k)
+		}
+	}
+	return out
 }
 
 // InOrder lists the rules as an issue meets them: from the ones a new issue
@@ -371,19 +447,28 @@ func (g *Graph) InOrder() []*Node {
 
 func labeled(label string) Port { return Port{Event: "issues.labeled", Arg: label} }
 
+func prLabeled(label string) Port { return Port{Event: "pull_request.labeled", Arg: label} }
+
 // required lists the labels an issue has to carry for the conditions to hold:
 // one they cannot hold without, and one of several joined by "or", any of which
 // lets them hold. A label that tells kinds of issue apart is no state, so it is
 // left out.
-func required(conds []expr.Expr, e *env) []string {
+//
+// path is where the labels are listed: an issue's, or a pull request's, whose
+// labels tell no kinds apart.
+func required(conds []expr.Expr, e *env, path string) []string {
 	var asked []string
 	for _, c := range conds {
-		for _, l := range c.Asked(labelsPath) {
-			if !slices.Contains(e.kinds.Labels, l) {
+		for _, l := range c.Asked(path) {
+			if path != labelsPath || !slices.Contains(e.kinds.Labels, l) {
 				asked = with(asked, l)
 			}
 		}
 	}
+	if len(asked) == 0 {
+		return nil
+	}
+	e = &env{start: e.start, kind: e.kind, kinds: e.kinds, path: path}
 	var out []string
 	for i, l := range asked {
 		others := slices.Delete(slices.Clone(asked), i, i+1)
@@ -437,7 +522,7 @@ func ports(w *workflow.Workflow, j *workflow.Job) []Port {
 	var out []Port
 	for _, t := range w.Triggers {
 		if t.Merge {
-			out = append(out, Port{Event: merged, push: true})
+			out = append(out, Port{Event: merged, Only: catalog.OnlyMerged, push: true})
 			continue
 		}
 		if t.Event == "workflow_run" && len(t.Workflows) > 0 {
@@ -471,13 +556,22 @@ func ports(w *workflow.Workflow, j *workflow.Job) []Port {
 			event := name + "." + typ
 			for _, c := range conds(j) {
 				for _, arg := range c.Compared(argPath[event]) {
-					p := Port{Event: event, Arg: arg, target: target}
+					p := Port{Event: event, Arg: arg, Target: target}
 					if !slices.ContainsFunc(out, func(q Port) bool { return q.ID() == p.ID() }) {
 						out = append(out, p)
 					}
 				}
 			}
-			out = append(out, Port{Event: event, target: target})
+			// Each case is tried on its own, and joined again where the
+			// condition does not tell them apart: see joinCases.
+			switch {
+			case event == merged:
+				out = append(out, Port{Event: event, Only: catalog.OnlyMerged, Target: target}, Port{Event: event, Only: catalog.OnlyUnmerged, Target: target})
+			case name == "issue_comment":
+				out = append(out, Port{Event: event, Only: catalog.OnlyPR}, Port{Event: event, Only: catalog.OnlyIssue})
+			default:
+				out = append(out, Port{Event: event, Target: target})
+			}
 		}
 	}
 	return out
@@ -518,7 +612,10 @@ func EmitOf(e catalog.Effect, token workflow.Token) (Emit, bool) {
 	if spec.Event == "" {
 		return Emit{}, false
 	}
-	out := Emit{Port: Port{Event: spec.Event}, State: spec.State, Starts: startsBy[token]}
+	out := Emit{Port: Port{Event: spec.Event, Only: spec.Only}, State: spec.State, Starts: startsBy[token]}
+	if out.Starts == StartsNo && slices.Contains(approved, spec.Event) {
+		out.Starts = StartsApproval
+	}
 	if argPath[spec.Event] != "" && !e.Dynamic() {
 		out.Arg = e.Arg
 	}
@@ -536,9 +633,9 @@ func written(e catalog.Effect) map[string]string {
 		if e.Reason != "" {
 			return map[string]string{"github.event.issue.state_reason": e.Reason}
 		}
-	case catalog.Assign:
+	case catalog.Assign, catalog.PRAssign:
 		path = "github.event.assignee.login"
-	case catalog.Milestone:
+	case catalog.Milestone, catalog.PRMilestone:
 		if _, err := strconv.Atoi(e.Arg); err == nil {
 			return nil
 		}
@@ -575,28 +672,46 @@ func addEmit(out []Emit, e catalog.Effect, token workflow.Token, kind string, ki
 func (g *Graph) Next(e Emit) []Link {
 	var out []Link
 	for _, n := range g.Nodes {
-		if len(n.After) == 0 && g.reaches(e, n) {
-			out = append(out, Link{n, e.Starts})
+		if len(n.After) > 0 {
+			continue
+		}
+		if s, ok := g.reaches(e, n, n.In); ok {
+			out = append(out, Link{n, s})
 		}
 	}
 	return out
 }
 
-// reaches says whether an event starts a rule: whether it meets one of the
-// rule's starts, and the rule's conditions can hold with what the rule
-// raising it writes out.
-func (g *Graph) reaches(e Emit, n *Node) bool {
-	return slices.ContainsFunc(n.In, func(p Port) bool { return g.starts(e, n, p) })
+// reaches says whether an event starts a rule at any of the ports given, and
+// how: whether it meets one of them, and the rule's conditions can hold with
+// what the rule raising it writes out. A run held for approval is one of
+// pull_request only: where a rule starts on pull_request_target alone, it does
+// not start. n is nil where the port is a state a rule waits for an issue in,
+// whose conditions are not asked.
+func (g *Graph) reaches(e Emit, n *Node, in []Port) (Starts, bool) {
+	found, how := false, StartsNo
+	for _, p := range in {
+		if !meets(e.Port, p) || n != nil && !g.starts(e, n, p) {
+			continue
+		}
+		found = true
+		s := e.Starts
+		if s == StartsApproval && p.Target {
+			s = StartsNo
+		}
+		if how == StartsNo || s == StartsYes {
+			how = s
+		}
+	}
+	return how, found
 }
 
-// starts says whether an event starts a rule at one of its starts. The rule's
-// conditions are read again with the event as the rule before raises it: with
-// its label, its activity where the start names every one, and the values it
-// writes out. A value known only at run time leaves the rule starting.
+// starts says whether a rule's conditions can hold where an event meets one of
+// its starts. They are read again with the event as the rule before raises it:
+// with its label, its case, its activity where the start names every one, and
+// the values it writes out. A value known only at run time leaves the rule
+// starting.
 func (g *Graph) starts(e Emit, n *Node, p Port) bool {
-	if !meets(e.Port, p) {
-		return false
-	}
 	if len(n.paths) == 0 {
 		return true
 	}
@@ -605,6 +720,9 @@ func (g *Graph) starts(e Emit, n *Node, p Port) bool {
 		start.Event = e.Event
 	}
 	start.Arg = e.Arg
+	if e.Only != "" {
+		start.Only = e.Only
+	}
 	kinds := p.Kinds
 	if len(e.Kinds) > 0 && len(p.Kinds) > 0 {
 		kinds = slices.DeleteFunc(slices.Clone(p.Kinds), func(k string) bool { return !slices.Contains(e.Kinds, k) })
@@ -641,8 +759,8 @@ func (g *Graph) Before(p Port, to *Node) []Link {
 	var out []Link
 	for _, n := range g.Nodes {
 		for _, e := range n.Out {
-			if meets(e.Port, p) && (to == nil || g.starts(e, to, p)) {
-				out = append(out, Link{n, e.Starts})
+			if s, ok := g.reaches(e, to, []Port{p}); ok {
+				out = append(out, Link{n, s})
 				break
 			}
 		}
@@ -656,7 +774,7 @@ func (g *Graph) Before(p Port, to *Node) []Link {
 func meets(from, to Port) bool {
 	event := from.Event == to.Event ||
 		strings.HasSuffix(to.Event, ".*") && strings.HasPrefix(from.Event, strings.TrimSuffix(to.Event, "*"))
-	if !event || to.Arg != "" && from.Arg != to.Arg {
+	if !event || to.Arg != "" && from.Arg != to.Arg || from.Only != "" && to.Only != "" && from.Only != to.Only {
 		return false
 	}
 	return len(from.Kinds) == 0 || len(to.Kinds) == 0 ||
@@ -675,8 +793,10 @@ type env struct {
 	start Port
 	kind  string
 	kinds config.Kinds
-	// have are the labels the issue is supposed to carry, or not to.
+	// have are the labels the issue is supposed to carry, or not to, as listed
+	// at path: the issue's, or the pull request's.
 	have map[string]bool
+	path string
 	// raised is the event as a rule before raises it, with what that rule
 	// writes out; nil where anyone may raise it.
 	raised *Emit
@@ -687,7 +807,7 @@ func (e *env) Lookup(path string) expr.Value {
 	if e.start.push {
 		event, action = "push", ""
 	}
-	if e.start.target {
+	if e.start.Target {
 		event = "pull_request_target"
 	}
 	if event == catalog.Free {
@@ -706,8 +826,19 @@ func (e *env) Lookup(path string) expr.Value {
 			return expr.Str(action)
 		}
 	case "github.event.issue.pull_request":
-		if event == "issues" {
+		switch {
+		case event == "issues" || e.start.Only == catalog.OnlyIssue:
 			return expr.Null
+		case e.start.Only == catalog.OnlyPR:
+			return expr.Value{Known: true, V: []any{}}
+		}
+	case "github.event.pull_request.merged":
+		switch {
+		case e.start.push:
+		case e.start.Only == catalog.OnlyMerged:
+			return expr.Value{Known: true, V: true}
+		case e.start.Only == catalog.OnlyUnmerged:
+			return expr.Value{Known: true, V: false}
 		}
 	case typePath:
 		if t, ok := strings.CutPrefix(e.kind, "type:"); ok {
@@ -738,17 +869,21 @@ func (e *env) Lookup(path string) expr.Value {
 }
 
 func (e *env) Has(path, item string) expr.Tri {
-	if path != labelsPath {
+	if path != labelsPath && path != prLabelsPath {
 		return expr.Unknown
 	}
-	if has, ok := e.have[strings.ToLower(item)]; ok {
+	if has, ok := e.have[strings.ToLower(item)]; ok && path == e.path {
 		if has {
 			return expr.True
 		}
 		return expr.False
 	}
-	if e.start.Event == "issues.labeled" && strings.EqualFold(e.start.Arg, item) {
+	labeled := map[string]string{labelsPath: "issues.labeled", prLabelsPath: "pull_request.labeled"}[path]
+	if e.start.Event == labeled && strings.EqualFold(e.start.Arg, item) {
 		return expr.True
+	}
+	if path == prLabelsPath {
+		return expr.Unknown
 	}
 	if label, ok := strings.CutPrefix(e.kind, "label:"); ok && slices.Contains(e.kinds.Labels, item) {
 		if strings.EqualFold(label, item) {

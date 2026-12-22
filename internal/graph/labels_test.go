@@ -33,6 +33,10 @@ jobs:
       - run: |
           # livw: Readies it.
           gh issue edit "$N" --add-label ready
+          # livw: Hands the pull request to review.
+          gh pr edit "$N" --add-label review --remove-label wip
+          # livw: Picks up the pull requests waiting.
+          gh pr list --label waiting
 `
 	// Only the dynamic label is reported, and it is no business of this test.
 	w, problems := workflow.Parse("w.yml", []byte(src))
@@ -44,7 +48,7 @@ jobs:
 		got = append(got, u.Label)
 	}
 	// One use for each place; second inherits first's condition but names none.
-	want := []string{"triage", "bug", "release/merged", "needs-info", "triage", "stale", "ready"}
+	want := []string{"triage", "bug", "release/merged", "needs-info", "triage", "stale", "ready", "review", "wip", "waiting"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

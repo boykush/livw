@@ -16,7 +16,9 @@ type LabelUse struct {
 	Line  int
 }
 
-const prLabelsPath = "github.event.pull_request.labels.*.name"
+// labelKinds are the kinds whose argument is a label: of an issue, or of a
+// pull request.
+var labelKinds = []catalog.Kind{catalog.Label, catalog.Unlabel, catalog.Read, catalog.PRLabel, catalog.PRUnlabel, catalog.PRRead}
 
 // Labels lists the labels the workflows name: the ones their calls add, take
 // off or list issues by, the ones their conditions test for, and the ones
@@ -54,7 +56,7 @@ func Labels(flows []*workflow.Workflow) []LabelUse {
 						file = a.File
 					}
 					for _, e := range a.Op.Effects {
-						if e.Kind == catalog.Label || e.Kind == catalog.Unlabel || e.Kind == catalog.Read {
+						if slices.Contains(labelKinds, e.Kind) {
 							add(e.Arg, file, a.Line)
 						}
 					}

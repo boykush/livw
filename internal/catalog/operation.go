@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -67,22 +68,24 @@ func Parse(text string) (Operation, error) {
 	}
 	op, ok, err := ParseCommand(args)
 	if !ok {
-		return Operation{}, fmt.Errorf("unknown operation %q: write it as `gh issue …`, `gh project …`, `gh api …` or `graphql <mutation>`", text)
+		return Operation{}, fmt.Errorf("unknown operation %q: write it as `gh issue …`, `gh pr …`, `gh project …`, `gh api …` or `graphql <mutation>`", text)
 	}
 	return op, err
 }
 
 // ParseCommand reads a command as a script runs it. ok is false for one that is
-// no business of livw's: not gh, or gh doing something other than issues. An
-// error is a call about issues that livw cannot put into words.
+// no business of livw's: not gh, or gh doing something other than issues and
+// pull requests, or a gh pr that changes nothing on GitHub. An error is a call
+// about issues or pull requests that livw cannot put into words.
 func ParseCommand(args []string) (op Operation, ok bool, err error) {
 	if len(args) < 3 || args[0] != "gh" {
 		return Operation{}, false, nil
 	}
 	switch args[1] {
 	case "issue":
-		op, err = parseIssue(args[2], args[3:])
-		return op, true, err
+		return parseCLI("issue", args[2], args[3:])
+	case "pr":
+		return parseCLI("pr", args[2], args[3:])
 	case "api":
 		return parseAPI(args[2:])
 	case "project":
@@ -95,7 +98,8 @@ var repoVar = regexp.MustCompile(`\$\{\{\s*github\.repository\s*\}\}|\$\{?GITHUB
 
 var mutationCall = regexp.MustCompile(`(\w+)\s*\(`)
 
-// Mutations finds the GraphQL mutations about issues that a query names. The
+// Mutations finds the GraphQL mutations about issues and pull requests that a
+// query names. The
 // query itself is not read, so a script calling one has to say what it does.
 func Mutations(query string) []string {
 	var out []string
@@ -108,7 +112,8 @@ func Mutations(query string) []string {
 }
 
 // flag is one option of a gh command. A nil effect is an option that changes
-// nothing worth drawing, such as the repository it runs against.
+// nothing worth drawing, such as the repository it runs against. A flag
+// without a value may still be written --flag=false, which turns it off.
 type flag struct {
 	effect Kind
 	value  bool
@@ -119,12 +124,24 @@ type command struct {
 	flags   map[string]flag
 	// needs says the command does nothing without one of its options.
 	needs bool
+	// idle says the command changes nothing on GitHub, whatever its options.
+	idle bool
 }
 
 var (
 	quiet  = flag{"", true}
 	toggle = flag{"", false}
+	// dry is an option that keeps the command from changing anything.
+	dry = flag{none, false}
 )
+
+// none is the effect of an option that leaves the call no business of livw's.
+const none Kind = "-"
+
+// instead are the kinds an option makes the command do in place of what it
+// does without it: edit a comment rather than add one, list rather than
+// change.
+var instead = []Kind{EditComment, DeleteComment, Read, PREditComment, PRDeleteComment, PRRead, PRAutoMerge, PRNoAutoMerge, PRDraft}
 
 var issueCommands = map[string]command{
 	"create": {effects: []Kind{Open}, flags: map[string]flag{
@@ -189,9 +206,102 @@ var shorthands = map[string]map[string]string{
 	"list":    {"-l": "--label", "-S": "--search", "-s": "--state", "-q": "--jq", "-L": "--limit", "-a": "--assignee", "-A": "--author", "-m": "--milestone", "-t": "--template", "-w": "--web"},
 }
 
+// look are the options of a gh command that only says what it finds.
+var look = map[string]flag{"--json": quiet, "--jq": quiet, "--template": quiet, "--web": toggle}
+
+func with(base, more map[string]flag) map[string]flag {
+	out := maps.Clone(base)
+	maps.Copy(out, more)
+	return out
+}
+
+// prCommands are the gh pr commands, as gh 2.108.0 has them.
+var prCommands = map[string]command{
+	"create": {effects: []Kind{PROpen}, flags: map[string]flag{
+		"--assignee": {PRAssign, true}, "--label": {PRLabel, true}, "--milestone": {PRMilestone, true},
+		"--reviewer": {PRRequest, true}, "--project": {Project, true},
+		"--attach": quiet, "--base": quiet, "--body": quiet, "--body-file": quiet, "--head": quiet,
+		"--recover": quiet, "--template": quiet, "--title": quiet,
+		"--draft": toggle, "--editor": toggle, "--fill": toggle, "--fill-first": toggle, "--fill-verbose": toggle,
+		"--no-maintainer-edit": toggle, "--web": toggle, "--dry-run": dry,
+	}},
+	"revert": {effects: []Kind{PROpen}, flags: map[string]flag{
+		"--body": quiet, "--body-file": quiet, "--title": quiet, "--draft": toggle,
+	}},
+	"edit": {needs: true, flags: map[string]flag{
+		"--add-label": {PRLabel, true}, "--remove-label": {PRUnlabel, true},
+		"--add-assignee": {PRAssign, true}, "--remove-assignee": {PRUnassign, true},
+		"--add-reviewer": {PRRequest, true}, "--remove-reviewer": {PRUnrequest, true},
+		"--milestone": {PRMilestone, true}, "--remove-milestone": {PRDemilestone, false},
+		"--title": {PREdit, true}, "--body": {PREdit, true}, "--body-file": {PREdit, true}, "--base": {PREdit, true},
+		"--add-project": {Project, true}, "--remove-project": {Project, true}, "--attach": quiet,
+	}},
+	"merge": {effects: []Kind{PRMerge}, flags: map[string]flag{
+		"--auto": {PRAutoMerge, false}, "--disable-auto": {PRNoAutoMerge, false},
+		"--author-email": quiet, "--body": quiet, "--body-file": quiet, "--match-head-commit": quiet, "--subject": quiet,
+		"--admin": toggle, "--delete-branch": toggle, "--merge": toggle, "--rebase": toggle, "--squash": toggle,
+	}},
+	"close": {effects: []Kind{PRClose}, flags: map[string]flag{
+		"--comment": {PRComment, true}, "--delete-branch": toggle,
+	}},
+	"reopen": {effects: []Kind{PRReopen}, flags: map[string]flag{"--comment": {PRComment, true}}},
+	"ready":  {effects: []Kind{PRReady}, flags: map[string]flag{"--undo": {PRDraft, false}}},
+	"review": {effects: []Kind{PRReview}, flags: map[string]flag{
+		"--attach": quiet, "--body": quiet, "--body-file": quiet,
+		"--approve": toggle, "--comment": toggle, "--request-changes": toggle,
+	}},
+	"comment": {effects: []Kind{PRComment}, flags: map[string]flag{
+		"--body": quiet, "--body-file": quiet, "--attach": quiet, "--yes": toggle,
+		"--editor": toggle, "--web": toggle,
+		"--edit-last": {PREditComment, false}, "--delete-last": {PRDeleteComment, false}, "--create-if-none": toggle,
+	}},
+	"update-branch": {effects: []Kind{PRSync}, flags: map[string]flag{"--rebase": toggle}},
+	"lock":          {effects: []Kind{PRLock}, flags: map[string]flag{"--reason": quiet}},
+	"unlock":        {effects: []Kind{PRUnlock}},
+	// The label a list is narrowed to is the state its pull requests are
+	// picked up from.
+	"list": {effects: []Kind{PRRead}, flags: with(look, map[string]flag{
+		"--label": {PRRead, true}, "--app": quiet, "--assignee": quiet, "--author": quiet, "--base": quiet,
+		"--head": quiet, "--limit": quiet, "--search": quiet, "--state": quiet, "--draft": toggle,
+	})},
+	"view":   {effects: []Kind{PRRead}, flags: with(look, map[string]flag{"--comments": toggle})},
+	"status": {effects: []Kind{PRRead}, flags: with(look, map[string]flag{"--conflict-status": toggle})},
+	"checks": {effects: []Kind{PRRead}, flags: with(look, map[string]flag{
+		"--interval": quiet, "--fail-fast": toggle, "--required": toggle, "--watch": toggle,
+	})},
+	"diff": {effects: []Kind{PRRead}, flags: map[string]flag{
+		"--color": quiet, "--exclude": quiet, "--allow-escape-sequences": toggle, "--name-only": toggle,
+		"--patch": toggle, "--web": toggle,
+	}},
+	// A checkout changes the runner's copy, not GitHub.
+	"checkout": {idle: true},
+}
+
+var prShorthands = map[string]map[string]string{
+	"create":        {"-a": "--assignee", "-B": "--base", "-b": "--body", "-F": "--body-file", "-d": "--draft", "-e": "--editor", "-f": "--fill", "-H": "--head", "-l": "--label", "-m": "--milestone", "-p": "--project", "-r": "--reviewer", "-T": "--template", "-t": "--title", "-w": "--web"},
+	"revert":        {"-b": "--body", "-F": "--body-file", "-d": "--draft", "-t": "--title"},
+	"edit":          {"-B": "--base", "-b": "--body", "-F": "--body-file", "-m": "--milestone", "-t": "--title"},
+	"merge":         {"-A": "--author-email", "-b": "--body", "-F": "--body-file", "-d": "--delete-branch", "-m": "--merge", "-r": "--rebase", "-s": "--squash", "-t": "--subject"},
+	"close":         {"-c": "--comment", "-d": "--delete-branch"},
+	"reopen":        {"-c": "--comment"},
+	"review":        {"-a": "--approve", "-b": "--body", "-F": "--body-file", "-c": "--comment", "-r": "--request-changes"},
+	"comment":       {"-b": "--body", "-F": "--body-file", "-e": "--editor", "-w": "--web"},
+	"lock":          {"-r": "--reason"},
+	"list":          {"-a": "--assignee", "-A": "--author", "-B": "--base", "-d": "--draft", "-H": "--head", "-q": "--jq", "-l": "--label", "-L": "--limit", "-S": "--search", "-s": "--state", "-t": "--template", "-w": "--web"},
+	"view":          {"-c": "--comments", "-q": "--jq", "-t": "--template", "-w": "--web"},
+	"status":        {"-c": "--conflict-status", "-q": "--jq", "-t": "--template"},
+	"checks":        {"-i": "--interval", "-q": "--jq", "-t": "--template", "-w": "--web"},
+	"diff":          {"-e": "--exclude", "-w": "--web"},
+	"checkout":      {},
+	"update-branch": {},
+}
+
 // named are the kinds whose argument says something to a reader. A comment's
 // text or an issue's number would only crowd the drawing.
-var named = []Kind{Label, Unlabel, Assign, Unassign, Milestone, Type, Project, Read}
+var named = []Kind{
+	Label, Unlabel, Assign, Unassign, Milestone, Type, Project, Read,
+	PRLabel, PRUnlabel, PRAssign, PRUnassign, PRRequest, PRUnrequest, PRMilestone, PRRead,
+}
 
 func effects(k Kind, value string) []Effect {
 	if !slices.Contains(named, k) {
@@ -204,13 +314,22 @@ func effects(k Kind, value string) []Effect {
 	return out
 }
 
-func parseIssue(verb string, args []string) (Operation, error) {
-	name := "gh issue " + verb
-	cmd, ok := issueCommands[verb]
-	if !ok {
-		return Operation{}, fmt.Errorf("unknown operation %q", name)
+// parseCLI reads a gh issue or gh pr command. ok is false for one that
+// changes nothing on GitHub, such as gh pr checkout.
+func parseCLI(group, verb string, args []string) (op Operation, ok bool, err error) {
+	name := "gh " + group + " " + verb
+	commands, short := issueCommands, shorthands
+	if group == "pr" {
+		commands, short = prCommands, prShorthands
 	}
-	op := Operation{Surface: CLI, Name: name}
+	cmd, known := commands[verb]
+	if !known {
+		return Operation{}, true, fmt.Errorf("unknown operation %q", name)
+	}
+	if cmd.idle {
+		return Operation{}, false, nil
+	}
+	op = Operation{Surface: CLI, Name: name}
 	for _, k := range cmd.effects {
 		op.Effects = append(op.Effects, Effect{Kind: k})
 	}
@@ -221,36 +340,41 @@ func parseIssue(verb string, args []string) (Operation, error) {
 		if !strings.HasPrefix(arg, "-") {
 			continue
 		}
-		if long, ok := shorthands[verb][arg]; ok {
+		if long, ok := short[verb][arg]; ok {
 			arg = long
 		}
-		f, ok := cmd.flags[arg]
+		f, known := cmd.flags[arg]
 		if arg == "--repo" || arg == "-R" {
-			f, ok = quiet, true
+			f, known = quiet, true
 		}
-		if !ok {
-			return Operation{}, fmt.Errorf("%s has no option %s", name, arg)
+		if !known {
+			return Operation{}, true, fmt.Errorf("%s has no option %s", name, arg)
+		}
+		if !f.value && inline && value == "false" {
+			continue
 		}
 		if f.value && !inline {
 			if i+1 >= len(args) {
-				return Operation{}, fmt.Errorf("%s %s needs a value", name, arg)
+				return Operation{}, true, fmt.Errorf("%s %s needs a value", name, arg)
 			}
 			i++
 			value = args[i]
 		}
 		given[arg] = value
-		switch f.effect {
-		case "":
-		case EditComment, DeleteComment, Read:
+		switch {
+		case f.effect == "":
+		case f.effect == none:
+			return Operation{}, false, nil
+		case slices.Contains(instead, f.effect):
 			op.Effects = effects(f.effect, value)
 		default:
 			op.Effects = append(op.Effects, effects(f.effect, value)...)
 		}
 	}
 	if cmd.needs && len(op.Effects) == 0 {
-		return Operation{}, fmt.Errorf("%s needs the options that say what it changes, such as --add-label triage", name)
+		return Operation{}, true, fmt.Errorf("%s needs the options that say what it changes, such as --add-label triage", name)
 	}
-	if verb == "close" {
+	if group == "issue" && verb == "close" {
 		reason := "completed" // what GitHub gives a close that names none
 		if r, ok := given["--reason"]; ok {
 			reason = closeReason(r)
@@ -261,7 +385,7 @@ func parseIssue(verb string, args []string) (Operation, error) {
 		op.Effects[0].Reason = reason
 	}
 	op.Effects = dedupe(op.Effects)
-	return op, nil
+	return op, true, nil
 }
 
 // closeReason is the state_reason a reason given to a close comes to: gh
@@ -370,6 +494,71 @@ var endpoints = []endpoint{
 	{method: "DELETE", path: "/repos/{owner}/{repo}/issues/{issue_number}/issue-field-values/{issue_field_id}", kind: Unfield},
 }
 
+// pullEndpoints are the calls under /pulls that change a pull request.
+var pullEndpoints = []endpoint{
+	{method: "POST", path: "/repos/{owner}/{repo}/pulls", kind: PROpen},
+	{method: "PATCH", path: "/repos/{owner}/{repo}/pulls/{pull_number}", fields: map[string]Kind{"title": PREdit, "body": PREdit, "base": PREdit}},
+	{method: "PUT", path: "/repos/{owner}/{repo}/pulls/{pull_number}/merge", kind: PRMerge},
+	{method: "PUT", path: "/repos/{owner}/{repo}/pulls/{pull_number}/merge-async", kind: PRMerge},
+	{method: "POST", path: "/repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers", kind: PRRequest, list: "reviewers"},
+	{method: "DELETE", path: "/repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers", kind: PRUnrequest, list: "reviewers"},
+	// A review without an event is a draft, which raises nothing until it is
+	// submitted.
+	{method: "POST", path: "/repos/{owner}/{repo}/pulls/{pull_number}/reviews", kind: PRPendingReview},
+	{method: "POST", path: "/repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/events", kind: PRReview},
+	{method: "PUT", path: "/repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/dismissals", kind: PRDismiss},
+	{method: "POST", path: "/repos/{owner}/{repo}/pulls/{pull_number}/comments", kind: PRReviewComment},
+	{method: "POST", path: "/repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies", kind: PRReviewComment},
+	{method: "PATCH", path: "/repos/{owner}/{repo}/pulls/comments/{comment_id}", kind: PREditReviewComment},
+	{method: "DELETE", path: "/repos/{owner}/{repo}/pulls/comments/{comment_id}", kind: PRDeleteReviewComment},
+	{method: "PUT", path: "/repos/{owner}/{repo}/pulls/{pull_number}/update-branch", kind: PRSync},
+}
+
+// parsePulls reads a call under /pulls. A GET is a look at pull requests, as
+// a GET of an issue is a look at issues. The rest of /pulls, such as its
+// reactions, is no business of livw's.
+func parsePulls(req Request) (Operation, bool, error) {
+	if req.Method == "GET" {
+		return Operation{Surface: REST, Name: "GET " + req.Path, Effects: []Effect{{Kind: PRRead}}}, true, nil
+	}
+	for _, e := range pullEndpoints {
+		if _, ok := match(e.path, req.Path); e.method != req.Method || !ok {
+			continue
+		}
+		op := Operation{Surface: REST, Name: req.Method + " " + e.path}
+		switch {
+		case e.list != "" && len(req.Fields[e.list]) > 0:
+			for _, v := range req.Fields[e.list] {
+				op.Effects = append(op.Effects, effects(e.kind, v)...)
+			}
+		case e.kind == PRPendingReview && lastOf(req.Fields["event"]) != "" && lastOf(req.Fields["event"]) != "PENDING":
+			op.Effects = []Effect{{Kind: PRReview}}
+		case e.kind != "":
+			op.Effects = []Effect{{Kind: e.kind}}
+		}
+		if e.kind == "" {
+			for _, s := range req.Fields["state"] {
+				k, ok := map[string]Kind{"closed": PRClose, "open": PRReopen}[s]
+				if !ok {
+					return Operation{}, true, fmt.Errorf("state=%s is neither open nor closed", s)
+				}
+				op.Effects = append(op.Effects, Effect{Kind: k})
+			}
+			for _, k := range []string{"title", "body", "base"} {
+				if len(req.Fields[k]) > 0 {
+					op.Effects = append(op.Effects, Effect{Kind: e.fields[k]})
+				}
+			}
+		}
+		if len(op.Effects) == 0 {
+			return Operation{}, true, fmt.Errorf("%s needs the fields that say what it changes, such as -f state=closed", op.Name)
+		}
+		op.Effects = dedupe(op.Effects)
+		return op, true, nil
+	}
+	return Operation{}, false, nil
+}
+
 // apiFlags are the options of gh api that say nothing about the call, with
 // whether each takes a value.
 var apiFlags = map[string]bool{
@@ -393,6 +582,9 @@ func parseAPI(args []string) (op Operation, ok bool, err error) {
 	}
 	if op, ok, err := parseProjectAPI(req); ok {
 		return op, true, err
+	}
+	if parts := strings.Split(req.Path, "/"); len(parts) > 4 && parts[1] == "repos" && parts[4] == "pulls" {
+		return parsePulls(req)
 	}
 	if !strings.Contains(req.Path+"/", "/issues/") {
 		return op, false, nil
@@ -433,7 +625,7 @@ func ReadAPI(args []string) (Request, error) {
 		case path == "":
 			path, _, _ = strings.Cut("/"+strings.Trim(repoVar.ReplaceAllString(a, "{owner}/{repo}"), "/"), "?")
 			// repos/ is always followed by two names, so one variable holds both.
-			path = oneVar.ReplaceAllString(path, "/repos/{owner}/{repo}/issues")
+			path = oneVar.ReplaceAllString(path, "/repos/{owner}/{repo}/${1}")
 		default:
 			return Request{}, fmt.Errorf("gh api: unexpected %q", a)
 		}
@@ -447,7 +639,7 @@ func ReadAPI(args []string) (Request, error) {
 	return Request{method, path, fields}, nil
 }
 
-var oneVar = regexp.MustCompile(`^/repos/\$\{?\w+\}?/issues`)
+var oneVar = regexp.MustCompile(`^/repos/\$\{?\w+\}?/(issues|pulls)\b`)
 
 // projectItems are the calls that change an issue's place on a Project, of an
 // organization's or a user's. The Project is named by its owner and number, as
@@ -568,54 +760,81 @@ func match(template, path string) (string, bool) {
 // mutation is a GraphQL call. arg names the key=value whose value is worth
 // showing, since the mutation itself takes node ids nobody reads. field says
 // it also takes field= and option=: the single-select option it sets.
+// submits says it takes event=, the event a review is submitted with: one
+// with none, or PENDING, only drafts the review.
 type mutation struct {
-	kind  Kind
-	arg   string
-	field bool
+	kind    Kind
+	arg     string
+	field   bool
+	submits bool
 }
 
 var mutations = map[string]mutation{
-	"createIssue":                   {Open, "", false},
-	"closeIssue":                    {Close, "", false},
-	"reopenIssue":                   {Reopen, "", false},
-	"updateIssue":                   {Edit, "", false},
-	"deleteIssue":                   {Delete, "", false},
-	"transferIssue":                 {Transfer, "", false},
-	"addComment":                    {Comment, "", false},
-	"updateIssueComment":            {EditComment, "", false},
-	"deleteIssueComment":            {DeleteComment, "", false},
-	"addLabelsToLabelable":          {Label, "label", false},
-	"removeLabelsFromLabelable":     {Unlabel, "label", false},
-	"clearLabelsFromLabelable":      {Unlabel, "", false},
-	"addAssigneesToAssignable":      {Assign, "assignee", false},
-	"removeAssigneesFromAssignable": {Unassign, "assignee", false},
-	"updateIssueIssueType":          {Type, "type", false},
-	"lockLockable":                  {Lock, "", false},
-	"unlockLockable":                {Unlock, "", false},
-	"pinIssue":                      {Pin, "", false},
-	"unpinIssue":                    {Unpin, "", false},
-	"addSubIssue":                   {Relate, "", false},
-	"removeSubIssue":                {Relate, "", false},
-	"addBlockedBy":                  {Relate, "", false},
-	"removeBlockedBy":               {Relate, "", false},
-	"addProjectV2ItemById":          {Project, "project", false},
-	"updateProjectV2ItemFieldValue": {Project, "project", true},
-	"createLinkedBranch":            {Branch, "", false},
+	"createIssue":                   {Open, "", false, false},
+	"closeIssue":                    {Close, "", false, false},
+	"reopenIssue":                   {Reopen, "", false, false},
+	"updateIssue":                   {Edit, "", false, false},
+	"deleteIssue":                   {Delete, "", false, false},
+	"transferIssue":                 {Transfer, "", false, false},
+	"addComment":                    {Comment, "", false, false},
+	"updateIssueComment":            {EditComment, "", false, false},
+	"deleteIssueComment":            {DeleteComment, "", false, false},
+	"addLabelsToLabelable":          {Label, "label", false, false},
+	"removeLabelsFromLabelable":     {Unlabel, "label", false, false},
+	"clearLabelsFromLabelable":      {Unlabel, "", false, false},
+	"addAssigneesToAssignable":      {Assign, "assignee", false, false},
+	"removeAssigneesFromAssignable": {Unassign, "assignee", false, false},
+	"updateIssueIssueType":          {Type, "type", false, false},
+	"lockLockable":                  {Lock, "", false, false},
+	"unlockLockable":                {Unlock, "", false, false},
+	"pinIssue":                      {Pin, "", false, false},
+	"unpinIssue":                    {Unpin, "", false, false},
+	"addSubIssue":                   {Relate, "", false, false},
+	"removeSubIssue":                {Relate, "", false, false},
+	"addBlockedBy":                  {Relate, "", false, false},
+	"removeBlockedBy":               {Relate, "", false, false},
+	"addProjectV2ItemById":          {Project, "project", false, false},
+	"updateProjectV2ItemFieldValue": {Project, "project", true, false},
+	"createLinkedBranch":            {Branch, "", false, false},
 	// Replacing the assignees is read as assigning them, as a PUT of the
 	// labels is read as adding them.
-	"replaceActorsForAssignable":  {Assign, "assignee", false},
-	"setIssueFieldValue":          {Field, "", false},
-	"createIssueFieldValue":       {Field, "", false},
-	"updateIssueFieldValue":       {Field, "", false},
-	"deleteIssueFieldValue":       {Unfield, "", false},
-	"reprioritizeSubIssue":        {Relate, "", false},
-	"unmarkIssueAsDuplicate":      {Relate, "", false},
-	"deleteProjectV2Item":         {Project, "project", false},
-	"archiveProjectV2Item":        {Project, "project", false},
-	"unarchiveProjectV2Item":      {Project, "project", false},
-	"updateProjectV2ItemPosition": {Project, "project", false},
+	"replaceActorsForAssignable":  {Assign, "assignee", false, false},
+	"setIssueFieldValue":          {Field, "", false, false},
+	"createIssueFieldValue":       {Field, "", false, false},
+	"updateIssueFieldValue":       {Field, "", false, false},
+	"deleteIssueFieldValue":       {Unfield, "", false, false},
+	"reprioritizeSubIssue":        {Relate, "", false, false},
+	"unmarkIssueAsDuplicate":      {Relate, "", false, false},
+	"deleteProjectV2Item":         {Project, "project", false, false},
+	"archiveProjectV2Item":        {Project, "project", false, false},
+	"unarchiveProjectV2Item":      {Project, "project", false, false},
+	"updateProjectV2ItemPosition": {Project, "project", false, false},
 	// Clearing a field's value sets no option, so it says no Status.
-	"clearProjectV2ItemFieldValue": {Project, "project", false},
+	"clearProjectV2ItemFieldValue": {Project, "project", false, false},
+	// A pull request's own. Labels, assignees, comments and the like go
+	// through the mutations above, which say nothing of whether they are an
+	// issue's or a pull request's: write such a call as gh pr does it.
+	"createPullRequest":               {PROpen, "", false, false},
+	"revertPullRequest":               {PROpen, "", false, false},
+	"updatePullRequest":               {PREdit, "", false, false},
+	"closePullRequest":                {PRClose, "", false, false},
+	"reopenPullRequest":               {PRReopen, "", false, false},
+	"mergePullRequest":                {PRMerge, "", false, false},
+	"markPullRequestReadyForReview":   {PRReady, "", false, false},
+	"convertPullRequestToDraft":       {PRDraft, "", false, false},
+	"enablePullRequestAutoMerge":      {PRAutoMerge, "", false, false},
+	"disablePullRequestAutoMerge":     {PRNoAutoMerge, "", false, false},
+	"enqueuePullRequest":              {PREnqueue, "", false, false},
+	"dequeuePullRequest":              {PRDequeue, "", false, false},
+	"requestReviews":                  {PRRequest, "reviewer", false, false},
+	"requestReviewsByLogin":           {PRRequest, "reviewer", false, false},
+	"addPullRequestReview":            {PRPendingReview, "", false, true},
+	"submitPullRequestReview":         {PRReview, "", false, false},
+	"dismissPullRequestReview":        {PRDismiss, "", false, false},
+	"addPullRequestReviewComment":     {PRReviewComment, "", false, false},
+	"addPullRequestReviewThread":      {PRReviewComment, "", false, false},
+	"addPullRequestReviewThreadReply": {PRReviewComment, "", false, false},
+	"updatePullRequestBranch":         {PRSync, "", false, false},
 }
 
 // ProjectMutation says whether a mutation changes an issue's place on a
@@ -640,6 +859,10 @@ func parseMutation(name string, args []string) (Operation, error) {
 			op.Field = v
 		case ok && m.field && k == "option":
 			option = v
+		case ok && m.submits && k == "event":
+			if v != "" && v != "PENDING" {
+				m.kind = PRReview
+			}
 		default:
 			return Operation{}, fmt.Errorf("%s: unexpected %q", name, a)
 		}

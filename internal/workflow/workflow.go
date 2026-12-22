@@ -121,7 +121,7 @@ type Action struct {
 
 // Writes says whether the action changes anything.
 func (a Action) Writes() bool {
-	return a.Unread || a.Op.Effects[0].Kind != catalog.Read
+	return a.Unread || !catalog.Reads(a.Op.Effects[0].Kind)
 }
 
 // Token is whose authority a step acts with. It decides whether what the step
@@ -274,7 +274,8 @@ func Head(file string, data []byte) (bool, []Problem) {
 
 var topName = regexp.MustCompile(`^(name|"name"|'name')\s*:`)
 
-// AboutIssues says whether the workflow starts on an issue or changes one.
+// AboutIssues says whether the workflow starts on an issue or changes one, or
+// the pull request that carries its work.
 func (w *Workflow) AboutIssues() bool {
 	for _, t := range w.Triggers {
 		if catalog.About[t.Event] || t.Merge {

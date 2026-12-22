@@ -5,7 +5,8 @@ package catalog
 
 import "strings"
 
-// Kind is one thing an operation does to an issue.
+// Kind is one thing an operation does to an issue, or to the pull request
+// that carries its work. A pull request's kinds start with pr-.
 type Kind string
 
 const (
@@ -39,6 +40,43 @@ const (
 	Read          Kind = "read"
 )
 
+// The kinds of a pull request. Its labels, assignees and milestone are its
+// own, apart from any issue's.
+const (
+	PROpen                Kind = "pr-open"
+	PREdit                Kind = "pr-edit"
+	PRLabel               Kind = "pr-label"
+	PRUnlabel             Kind = "pr-unlabel"
+	PRAssign              Kind = "pr-assign"
+	PRUnassign            Kind = "pr-unassign"
+	PRRequest             Kind = "pr-request"
+	PRUnrequest           Kind = "pr-unrequest"
+	PRMilestone           Kind = "pr-milestone"
+	PRDemilestone         Kind = "pr-demilestone"
+	PRReady               Kind = "pr-ready"
+	PRDraft               Kind = "pr-draft"
+	PRReview              Kind = "pr-review"
+	PRPendingReview       Kind = "pr-pending-review"
+	PRDismiss             Kind = "pr-dismiss"
+	PRReviewComment       Kind = "pr-review-comment"
+	PREditReviewComment   Kind = "pr-edit-review-comment"
+	PRDeleteReviewComment Kind = "pr-delete-review-comment"
+	PRComment             Kind = "pr-comment"
+	PREditComment         Kind = "pr-edit-comment"
+	PRDeleteComment       Kind = "pr-delete-comment"
+	PRSync                Kind = "pr-sync"
+	PRAutoMerge           Kind = "pr-auto-merge"
+	PRNoAutoMerge         Kind = "pr-no-auto-merge"
+	PREnqueue             Kind = "pr-enqueue"
+	PRDequeue             Kind = "pr-dequeue"
+	PRLock                Kind = "pr-lock"
+	PRUnlock              Kind = "pr-unlock"
+	PRReopen              Kind = "pr-reopen"
+	PRMerge               Kind = "pr-merge"
+	PRClose               Kind = "pr-close"
+	PRRead                Kind = "pr-read"
+)
+
 // Tone is the colour a kind is drawn in.
 type Tone string
 
@@ -60,45 +98,99 @@ type Spec struct {
 	// State marks what an issue is left in, as opposed to what merely happened to
 	// it. A state is drawn even when no workflow picks it up.
 	State bool
+	// Only narrows the event to one of the cases a workflow tells apart: see
+	// the constants below.
+	Only string
 }
+
+// The cases of one event a workflow tells apart by its condition. A pull
+// request's closing is a merge or not, which github.event.pull_request.merged
+// says. A comment is on a pull request or an issue, which
+// github.event.issue.pull_request says.
+const (
+	OnlyMerged   = "merged"
+	OnlyUnmerged = "unmerged"
+	OnlyPR       = "pr"
+	OnlyIssue    = "issue"
+)
 
 // Kinds describes every kind, in the order the filter offers them.
 var Kinds = []Kind{
 	Open, Label, Unlabel, Assign, Unassign, Comment, EditComment, DeleteComment,
 	Edit, Type, Untype, Milestone, Demilestone, Field, Unfield, Relate, Project, Option, Branch,
 	Pin, Unpin, Lock, Unlock, Transfer, Reopen, Close, Delete, Read,
+	PROpen, PREdit, PRLabel, PRUnlabel, PRAssign, PRUnassign, PRRequest, PRUnrequest,
+	PRMilestone, PRDemilestone, PRReady, PRDraft, PRReview, PRPendingReview, PRDismiss,
+	PRReviewComment, PREditReviewComment, PRDeleteReviewComment, PRComment, PREditComment, PRDeleteComment,
+	PRSync, PRAutoMerge, PRNoAutoMerge, PREnqueue, PRDequeue, PRLock, PRUnlock, PRReopen, PRMerge, PRClose, PRRead,
 }
 
 var specs = map[Kind]Spec{
-	Open:          {"issues.opened", Green, true},
-	Close:         {"issues.closed", Purple, true},
-	Reopen:        {"issues.reopened", Green, true},
-	Label:         {"issues.labeled", Blue, true},
-	Unlabel:       {"issues.unlabeled", Gray, false},
-	Assign:        {"issues.assigned", Amber, true},
-	Unassign:      {"issues.unassigned", Gray, false},
-	Comment:       {"issue_comment.created", Gray, false},
-	EditComment:   {"issue_comment.edited", Gray, false},
-	DeleteComment: {"issue_comment.deleted", Gray, false},
-	Edit:          {"issues.edited", Gray, false},
-	Milestone:     {"issues.milestoned", Amber, true},
-	Demilestone:   {"issues.demilestoned", Gray, false},
-	Type:          {"issues.typed", Blue, true},
-	Untype:        {"issues.untyped", Gray, false},
-	Lock:          {"issues.locked", Gray, true},
-	Unlock:        {"issues.unlocked", Gray, false},
-	Pin:           {"issues.pinned", Gray, false},
-	Unpin:         {"issues.unpinned", Gray, false},
-	Transfer:      {"issues.transferred", Purple, true},
-	Delete:        {"issues.deleted", Red, true},
-	Field:         {"issues.field_added", Amber, false},
-	Unfield:       {"issues.field_removed", Gray, false},
-	Relate:        {"", Gray, false},
-	Project:       {"", Gray, false},
-	Option:        {"", Gray, false},
-	Branch:        {"", Gray, false},
-	Read:          {"", Gray, false},
+	Open:          {"issues.opened", Green, true, ""},
+	Close:         {"issues.closed", Purple, true, ""},
+	Reopen:        {"issues.reopened", Green, true, ""},
+	Label:         {"issues.labeled", Blue, true, ""},
+	Unlabel:       {"issues.unlabeled", Gray, false, ""},
+	Assign:        {"issues.assigned", Amber, true, ""},
+	Unassign:      {"issues.unassigned", Gray, false, ""},
+	Comment:       {"issue_comment.created", Gray, false, OnlyIssue},
+	EditComment:   {"issue_comment.edited", Gray, false, OnlyIssue},
+	DeleteComment: {"issue_comment.deleted", Gray, false, OnlyIssue},
+	Edit:          {"issues.edited", Gray, false, ""},
+	Milestone:     {"issues.milestoned", Amber, true, ""},
+	Demilestone:   {"issues.demilestoned", Gray, false, ""},
+	Type:          {"issues.typed", Blue, true, ""},
+	Untype:        {"issues.untyped", Gray, false, ""},
+	Lock:          {"issues.locked", Gray, true, ""},
+	Unlock:        {"issues.unlocked", Gray, false, ""},
+	Pin:           {"issues.pinned", Gray, false, ""},
+	Unpin:         {"issues.unpinned", Gray, false, ""},
+	Transfer:      {"issues.transferred", Purple, true, ""},
+	Delete:        {"issues.deleted", Red, true, ""},
+	Field:         {"issues.field_added", Amber, false, ""},
+	Unfield:       {"issues.field_removed", Gray, false, ""},
+	Relate:        {"", Gray, false, ""},
+	Project:       {"", Gray, false, ""},
+	Option:        {"", Gray, false, ""},
+	Branch:        {"", Gray, false, ""},
+	Read:          {"", Gray, false, ""},
+
+	PROpen:                {"pull_request.opened", Green, true, ""},
+	PREdit:                {"pull_request.edited", Gray, false, ""},
+	PRLabel:               {"pull_request.labeled", Blue, true, ""},
+	PRUnlabel:             {"pull_request.unlabeled", Gray, false, ""},
+	PRAssign:              {"pull_request.assigned", Amber, true, ""},
+	PRUnassign:            {"pull_request.unassigned", Gray, false, ""},
+	PRRequest:             {"pull_request.review_requested", Amber, true, ""},
+	PRUnrequest:           {"pull_request.review_request_removed", Gray, false, ""},
+	PRMilestone:           {"pull_request.milestoned", Amber, true, ""},
+	PRDemilestone:         {"pull_request.demilestoned", Gray, false, ""},
+	PRReady:               {"pull_request.ready_for_review", Green, true, ""},
+	PRDraft:               {"pull_request.converted_to_draft", Gray, true, ""},
+	PRReview:              {"pull_request_review.submitted", Blue, false, ""},
+	PRPendingReview:       {"", Gray, false, ""},
+	PRDismiss:             {"pull_request_review.dismissed", Gray, false, ""},
+	PRReviewComment:       {"pull_request_review_comment.created", Gray, false, ""},
+	PREditReviewComment:   {"pull_request_review_comment.edited", Gray, false, ""},
+	PRDeleteReviewComment: {"pull_request_review_comment.deleted", Gray, false, ""},
+	PRComment:             {"issue_comment.created", Gray, false, OnlyPR},
+	PREditComment:         {"issue_comment.edited", Gray, false, OnlyPR},
+	PRDeleteComment:       {"issue_comment.deleted", Gray, false, OnlyPR},
+	PRSync:                {"pull_request.synchronize", Gray, false, ""},
+	PRAutoMerge:           {"pull_request.auto_merge_enabled", Blue, true, ""},
+	PRNoAutoMerge:         {"pull_request.auto_merge_disabled", Gray, false, ""},
+	PREnqueue:             {"pull_request.enqueued", Blue, true, ""},
+	PRDequeue:             {"pull_request.dequeued", Gray, false, ""},
+	PRLock:                {"pull_request.locked", Gray, true, ""},
+	PRUnlock:              {"pull_request.unlocked", Gray, false, ""},
+	PRReopen:              {"pull_request.reopened", Green, true, ""},
+	PRMerge:               {"pull_request.closed", Purple, true, OnlyMerged},
+	PRClose:               {"pull_request.closed", Purple, true, OnlyUnmerged},
+	PRRead:                {"", Gray, false, ""},
 }
+
+// Reads says whether a kind only looks: at issues, or at pull requests.
+func Reads(k Kind) bool { return k == Read || k == PRRead }
 
 // SpecOf describes a kind.
 func SpecOf(k Kind) Spec { return specs[k] }

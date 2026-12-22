@@ -292,7 +292,7 @@ func TestPullRequestTargetIsThePullRequest(t *testing.T) {
 	const merged = "github.event.pull_request.merged == true"
 	a := starts(t, "pull_request_target:\n    types: [closed]", merged)
 	b := starts(t, "pull_request:\n    types: [closed]", merged)
-	if !slices.Equal(a, b) || !slices.Equal(a, []string{"pull_request.closed"}) {
+	if !slices.Equal(a, b) || !slices.Equal(a, []string{"pull_request.closed#merged"}) {
 		t.Errorf("target starts on %v, pull_request on %v", a, b)
 	}
 	if got := starts(t, "pull_request_target:\n    types: [closed]", "github.event_name == 'pull_request_target'"); len(got) != 1 {
