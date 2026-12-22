@@ -133,7 +133,7 @@ func TestShell(t *testing.T) {
 
 func TestGraphQLOnAProjectPointsToGhProject(t *testing.T) {
 	_, problems := step(t, "gh api graphql -f query='mutation { addProjectV2ItemById(input: {projectId: \"p\", contentId: \"c\"}) { item { id } } }'")
-	if len(problems) != 1 || !strings.Contains(problems[0].Message, "gh project item-add and item-edit") {
+	if len(problems) != 1 || !strings.Contains(problems[0].Message, "gh project item-add, item-edit") {
 		t.Errorf("got %v", problems)
 	}
 	_, problems = step(t, "gh api graphql -f query='mutation { closeIssue(input: {issueId: \"x\"}) { issue { id } } }'")
@@ -393,17 +393,32 @@ jobs:
 // gives each the name a workflow_run waits for, whether livw reads that
 // workflow or not.
 func TestDispatchesAreNamed(t *testing.T) {
-	for args, want := range map[string]string{
-		"gh workflow run release.yml --ref v1":            "release.yml",
-		"gh workflow run --ref=v1 Release":                "Release",
-		"gh workflow run -f version=v1 -R $GH_REPO build": "build",
-		"gh workflow run -R other/repo release.yml":       "",
-		"gh workflow run $WORKFLOW":                       "",
-		"gh workflow list":                                "",
+	for args, want := range map[string]Dispatch{
+		"gh workflow run release.yml --ref v1":            {Workflow: "release.yml"},
+		"gh workflow run --ref=v1 Release":                {Workflow: "Release"},
+		"gh workflow run -f version=v1 -R $GH_REPO build": {Workflow: "build"},
+		"gh workflow run -R other/repo release.yml":       {},
+		"gh workflow run $WORKFLOW":                       {},
+		"gh workflow list":                                {},
+		// The API starts a workflow by its file, as gh workflow run does.
+		"gh api -X POST repos/{owner}/{repo}/actions/workflows/release.yml/dispatches -f ref=main": {Workflow: "release.yml"},
+		"gh api repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yaml/dispatches -f ref=v1":       {Workflow: "deploy.yaml"},
+		"gh api /repos/$GH_REPO/actions/workflows/release.yml/dispatches -f ref=main":              {Workflow: "release.yml"},
+		"gh api repos/{owner}/{repo}/actions/workflows/1234/dispatches -f ref=main":                {},
+		"gh api repos/{owner}/{repo}/actions/workflows/$ID/dispatches -f ref=main":                 {},
+		"gh api repos/other/repo/actions/workflows/release.yml/dispatches -f ref=main":             {},
+		"gh api repos/{owner}/{repo}/actions/workflows/release.yml/dispatches":                     {},
+		// repository_dispatch is raised by its event_type.
+		"gh api repos/{owner}/{repo}/dispatches -f event_type=deploy":                     {Event: "deploy"},
+		"gh api -X POST /repos/$GITHUB_REPOSITORY/dispatches -f event_type=deploy -f x=y": {Event: "deploy"},
+		"gh api repos/{owner}/{repo}/dispatches -f event_type=$TYPE":                      {},
+		"gh api repos/{owner}/{repo}/dispatches --input payload.json":                     {},
+		"gh api repos/acme/other/dispatches -f event_type=deploy":                         {},
+		"gh api repos/{owner}/{repo}/issues -f title=x":                                   {},
 	} {
 		got, ok := dispatched(strings.Fields(args))
-		if got != want || ok != (want != "") {
-			t.Errorf("%s: got %q, %v", args, got, ok)
+		if got != want || ok != (want != Dispatch{}) {
+			t.Errorf("%s: got %+v, %v", args, got, ok)
 		}
 	}
 

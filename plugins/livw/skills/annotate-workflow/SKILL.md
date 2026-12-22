@@ -28,7 +28,7 @@ jobs:
 
 - Mark each workflow that holds the team's rules with a line `# livw: enabled` above `name:`, on its own and at the margin. livw skips a workflow without it, so CI, releases and other workflows that are no rules stay out. `# livw: disabled` says so outright, and any other `# livw…` line there is reported. Ask before marking one when it is not clear which it is.
 - Put the comment right above the statement that makes the call, one for each call that changes something. More comment lines below it continue the purpose.
-- Do not write the operation when livw can read it: a `gh issue` or `gh api` call in bash or sh.
+- Do not write the operation when livw can read it: a `gh issue`, `gh project` item or `gh api` call in bash or sh.
 - Also comment a `gh issue list --label …` that picks the issues a script works on. It tells livw which state they come from.
 
 Name the operation in brackets only where livw cannot read it:
@@ -39,7 +39,8 @@ await markUnread(issue);
 ```
 
 - That is the case for GraphQL, JavaScript, other shells, a script in another file, a label only known at run time, and a step that only `uses:` an action. For the last one, put the comment in the YAML above the step.
-- Write `gh issue …`, `gh api -X <METHOD> <path> -f key=value`, or `graphql <mutation>`. For an Octokit call, write the REST call it makes.
+- Write `gh issue …`, `gh project item-… <number> --owner <owner>`, `gh api -X <METHOD> <path> -f key=value`, or `graphql <mutation>`. For an Octokit call, write the REST call it makes.
+- A call that sets a Project's field by ids says no names. Write them in: `--field Status --value Todo` for `gh project item-edit`, `-f field=Status -f value=Todo` for `gh api -X PATCH …/projectsV2/<number>/items/{item_id}`, and `project=<folder> field=Status option=Todo` for `graphql updateProjectV2ItemFieldValue`.
 - Keep the options that say what changes, such as labels and assignees. Leave out issue numbers, titles and bodies.
 
 ## The purpose

@@ -143,10 +143,11 @@ func Build(flows []*workflow.Workflow, kinds config.Kinds) *Graph {
 const Completed = "workflow_run.completed"
 
 // dispatch has the rules of a workflow raise the end of each workflow its
-// jobs start. A job that does nothing to an issue is no rule, so the rules
-// that wait for it with needs raise it in its place; where none does, the
-// rules the workflow starts with. GITHUB_TOKEN may start a workflow: GitHub
-// makes an exception of workflow_dispatch.
+// jobs start, and each repository_dispatch they raise by its name. A job that
+// does nothing to an issue is no rule, so the rules that wait for it with
+// needs raise it in its place; where none does, the rules the workflow starts
+// with. GITHUB_TOKEN may start a workflow: GitHub makes an exception of
+// workflow_dispatch and repository_dispatch.
 func dispatch(w *workflow.Workflow, rules map[string]*Node) {
 	byID := map[string]*workflow.Job{}
 	for _, j := range w.Jobs {
@@ -154,8 +155,13 @@ func dispatch(w *workflow.Workflow, rules map[string]*Node) {
 	}
 	for _, j := range w.Jobs {
 		for _, d := range j.Dispatches() {
+			p := Port{Event: Completed, Arg: d.Workflow}
+			if d.Event != "" {
+				p = Port{Event: catalog.Free, Arg: d.Event}
+			}
 			for _, n := range carriers(w, j, byID, rules) {
-				n.Out = addRun(n.Out, Port{Event: Completed, Arg: d.Workflow, Kinds: slices.Clone(n.Kinds)})
+				p.Kinds = slices.Clone(n.Kinds)
+				n.Out = addRun(n.Out, p)
 			}
 		}
 	}

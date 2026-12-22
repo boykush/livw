@@ -37,6 +37,87 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// Each mutation about issues and Projects is read as what it does to an issue.
+func TestMutations(t *testing.T) {
+	for text, want := range map[string][]catalog.Effect{
+		`graphql deleteProjectV2Item project=p`:               {{Kind: "project", Arg: "p"}},
+		`graphql archiveProjectV2Item project=p`:              {{Kind: "project", Arg: "p"}},
+		`graphql unarchiveProjectV2Item project=p`:            {{Kind: "project", Arg: "p"}},
+		`graphql updateProjectV2ItemPosition project=p`:       {{Kind: "project", Arg: "p"}},
+		`graphql updateProjectV2ItemPosition`:                 {{Kind: "project"}},
+		`graphql clearProjectV2ItemFieldValue project=p`:      {{Kind: "project", Arg: "p"}},
+		`graphql setIssueFieldValue`:                          {{Kind: "field"}},
+		`graphql createIssueFieldValue`:                       {{Kind: "field"}},
+		`graphql updateIssueFieldValue`:                       {{Kind: "field"}},
+		`graphql deleteIssueFieldValue`:                       {{Kind: "unfield"}},
+		`graphql replaceActorsForAssignable assignee=octocat`: {{Kind: "assign", Arg: "octocat"}},
+		`graphql replaceActorsForAssignable`:                  {{Kind: "assign"}},
+		`graphql reprioritizeSubIssue`:                        {{Kind: "relate"}},
+		`graphql unmarkIssueAsDuplicate`:                      {{Kind: "relate"}},
+	} {
+		op, err := catalog.Parse(text)
+		if err != nil {
+			t.Errorf("%s: %v", text, err)
+		} else if !slices.Equal(op.Effects, want) {
+			t.Errorf("%s: got %v, want %v", text, op.Effects, want)
+		}
+	}
+	// Clearing a field sets no option, so it takes none.
+	for _, text := range []string{
+		"graphql clearProjectV2ItemFieldValue project=p field=Status option=Todo",
+		"graphql setIssueFieldValue project=p",
+	} {
+		if op, err := catalog.Parse(text); err == nil {
+			t.Errorf("%q was read as %v", text, op)
+		}
+	}
+	if got := catalog.Mutations(`mutation { replaceActorsForAssignable(input: $i) { clientMutationId } deleteProjectV2Item(input: $j) { x } }`); !slices.Equal(got, []string{"replaceActorsForAssignable", "deleteProjectV2Item"}) {
+		t.Errorf("found %v", got)
+	}
+}
+
+// The items of a Project, an organization's or a user's, are named by the
+// Project's owner and number, as gh project names them.
+func TestProjectItemsAPI(t *testing.T) {
+	for text, want := range map[string]catalog.Operation{
+		`gh api orgs/acme/projectsV2/3/items -f type=Issue -F id=$ID`:                                   {Name: "POST /orgs/{org}/projectsV2/{project_number}/items", Owner: "acme", Effects: []catalog.Effect{{Kind: "project", Arg: "3"}}},
+		`gh api /users/octocat/projectsV2/1/items -f type=Issue -F id=1`:                                {Name: "POST /users/{username}/projectsV2/{project_number}/items", Owner: "octocat", Effects: []catalog.Effect{{Kind: "project", Arg: "1"}}},
+		`gh api -X PATCH orgs/acme/projectsV2/3/items/$ITEM -F 'fields[][id]=1' -f 'fields[][value]=x'`: {Name: "PATCH /orgs/{org}/projectsV2/{project_number}/items/{item_id}", Owner: "acme", Effects: []catalog.Effect{{Kind: "project", Arg: "3"}}},
+		`gh api -X PATCH users/octocat/projectsV2/1/items/9 -f field=Status -f value="In progress"`:     {Name: "PATCH /users/{username}/projectsV2/{project_number}/items/{item_id}", Owner: "octocat", Field: "Status", Effects: []catalog.Effect{{Kind: "project", Arg: "1"}, {Kind: "option", Arg: "In progress"}}},
+		`gh api -X DELETE orgs/acme/projectsV2/3/items/$ITEM`:                                           {Name: "DELETE /orgs/{org}/projectsV2/{project_number}/items/{item_id}", Owner: "acme", Effects: []catalog.Effect{{Kind: "project", Arg: "3"}}},
+		`gh api -X DELETE /users/octocat/projectsV2/1/items/9`:                                          {Name: "DELETE /users/{username}/projectsV2/{project_number}/items/{item_id}", Owner: "octocat", Effects: []catalog.Effect{{Kind: "project", Arg: "1"}}},
+		// A look at what a Project holds is a look at issues, as a GET of /repos/ is.
+		`gh api orgs/acme/projectsV2/3/items`:       {Name: "GET /orgs/{org}/projectsV2/{project_number}/items", Owner: "acme", Effects: []catalog.Effect{{Kind: "read"}}},
+		`gh api users/octocat/projectsV2/1/items/9`: {Name: "GET /users/{username}/projectsV2/{project_number}/items/{item_id}", Owner: "octocat", Effects: []catalog.Effect{{Kind: "read"}}},
+	} {
+		op, err := catalog.Parse(text)
+		want.Surface = catalog.REST
+		if err != nil {
+			t.Errorf("%s: %v", text, err)
+		} else if op.Name != want.Name || op.Owner != want.Owner || op.Field != want.Field || !slices.Equal(op.Effects, want.Effects) {
+			t.Errorf("%s: got %+v, want %+v", text, op, want)
+		}
+	}
+	if op, err := catalog.Parse(`gh api -X PATCH orgs/acme/projectsV2/3/items/1 -f field=Status`); err == nil {
+		t.Errorf("a field with no value was read as %v", op)
+	}
+	// The rest of a Project is no business of livw's: a script calling it passes.
+	for _, text := range []string{
+		"gh api orgs/acme/projectsV2/3/fields",
+		"gh api -X POST orgs/acme/projectsV2/3/views -f name=Board",
+		"gh api -X POST orgs/acme/projectsV2/3/drafts -f title=x",
+		"gh api orgs/acme/projectsV2/3",
+		"gh api -X PUT orgs/acme/projectsV2/3/items/1",
+		"gh api -X POST orgs/acme/projectsV2/3/items/1",
+		"gh api -X POST repos/{owner}/{repo}/dispatches -f event_type=deploy",
+		"gh api -X POST repos/{owner}/{repo}/actions/workflows/release.yml/dispatches -f ref=main",
+	} {
+		if op, ok, err := catalog.ParseCommand(strings.Fields(text)); ok || err != nil {
+			t.Errorf("%s: read as %v, %v", text, op, err)
+		}
+	}
+}
+
 func TestParseRefusesWhatItDoesNotKnow(t *testing.T) {
 	for _, text := range []string{
 		"", "label the issue", "gh issue frob", "gh issue edit", "gh issue edit --add-lable x", "gh issue close --reason",

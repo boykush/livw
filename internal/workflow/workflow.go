@@ -78,7 +78,8 @@ type Step struct {
 	Cond     expr.Expr
 	Actions  []Action
 	Token    Token
-	// Dispatches are the workflows the step starts with gh workflow run.
+	// Dispatches are the workflows the step starts, with gh workflow run or
+	// the API, and the repository_dispatch events it raises.
 	Dispatches []Dispatch
 	Line       int
 }
@@ -86,8 +87,11 @@ type Step struct {
 // Dispatch is one workflow a step starts, raising its workflow_dispatch.
 // Workflow is its name, as a workflow_run names it: Load finds the name of
 // one written as its file. As Parse reads it, it is as the call writes it.
+// A repository_dispatch starts no workflow by name: Event is its event_type,
+// and Workflow is empty.
 type Dispatch struct {
 	Workflow string
+	Event    string
 	Line     int
 }
 

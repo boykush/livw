@@ -161,8 +161,9 @@ func (r *reader) shell(script string, first int, env scope) ([]Action, []Dispatc
 	slices.SortStableFunc(out, func(a, b Action) int { return a.Line - b.Line })
 	var starts []Dispatch
 	for _, c := range calls {
-		if name, ok := dispatched(c.args); ok {
-			starts = append(starts, Dispatch{Workflow: name, Line: c.line + first - 1})
+		if d, ok := dispatched(c.args); ok {
+			d.Line = c.line + first - 1
+			starts = append(starts, d)
 		}
 	}
 	return out, starts
@@ -171,10 +172,20 @@ func (r *reader) shell(script string, first int, env scope) ([]Action, []Dispatc
 // runFlags are the options of gh workflow run that take a value.
 var runFlags = []string{"-r", "--ref", "-f", "--raw-field", "-F", "--field", "-R", "--repo"}
 
-// dispatched reads the workflow gh workflow run starts: its file or its name.
-// One known only when the script runs, or in another repository, is no
-// workflow livw can follow.
-func dispatched(args []string) (string, bool) {
+// dispatched reads the workflow a call starts: gh workflow run, by its file or
+// its name, or the API that dispatches one by its file. It reads too the
+// repository_dispatch the API raises, by its event_type. One known only when
+// the script runs, or in another repository, is no workflow livw can follow.
+func dispatched(args []string) (Dispatch, bool) {
+	if len(args) > 2 && args[1] == "api" {
+		return requested(args[2:])
+	}
+	name, ok := run(args)
+	return Dispatch{Workflow: name}, ok
+}
+
+// run reads the workflow gh workflow run starts.
+func run(args []string) (string, bool) {
 	if len(args) < 4 || args[1] != "workflow" || args[2] != "run" {
 		return "", false
 	}
@@ -205,6 +216,55 @@ func dispatched(args []string) (string, bool) {
 	return name, true
 }
 
+var (
+	workflowDispatch = "/repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches"
+	repoDispatch     = "/repos/{owner}/{repo}/dispatches"
+	ghRepo           = regexp.MustCompile(`^/repos/\$\{?GH_REPO\}?/`)
+	workflowFile     = regexp.MustCompile(`^[^/$]+\.ya?ml$`)
+)
+
+// requested reads the arguments of gh api for a dispatch. A workflow named by
+// its id says nothing of which one it is, so only one named by its file is
+// followed.
+func requested(args []string) (Dispatch, bool) {
+	req, err := catalog.ReadAPI(args)
+	if err != nil || req.Method != "POST" {
+		return Dispatch{}, false
+	}
+	path := ghRepo.ReplaceAllString(req.Path, "/repos/{owner}/{repo}/")
+	parts := strings.Split(path, "/")
+	if len(parts) < 4 || parts[2] != "{owner}" || parts[3] != "{repo}" {
+		return Dispatch{}, false
+	}
+	switch {
+	case path == repoDispatch:
+		types := req.Fields["event_type"]
+		if len(types) != 1 || types[0] == "" || strings.Contains(types[0], "$") {
+			return Dispatch{}, false
+		}
+		return Dispatch{Event: types[0]}, true
+	case matchPath(workflowDispatch, path):
+		if file := parts[6]; workflowFile.MatchString(file) {
+			return Dispatch{Workflow: file}, true
+		}
+	}
+	return Dispatch{}, false
+}
+
+// matchPath compares a path with a template whose {} stand for any segment.
+func matchPath(template, path string) bool {
+	t, p := strings.Split(template, "/"), strings.Split(path, "/")
+	if len(t) != len(p) {
+		return false
+	}
+	for i := range t {
+		if !strings.HasPrefix(t[i], "{") && t[i] != p[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // repoVar is the repository the workflow runs in, however a script writes it.
 var repoVar = regexp.MustCompile(`^(\$\{\{\s*github\.repository\s*\}\}|\$\{?GITHUB_REPOSITORY\}?|\$\{?GH_REPO\}?)$`)
 
@@ -218,7 +278,7 @@ func (r *reader) action(c call, first int, purpose string) (Action, bool) {
 			return a, false
 		}
 		if slices.ContainsFunc(names, catalog.ProjectMutation) {
-			r.report(a.Line, false, "livw does not read GraphQL: put the issue on a Project and set its fields with gh project item-add and item-edit, which livw reads, or name the operation with livw[graphql %s]", names[0])
+			r.report(a.Line, false, "livw does not read GraphQL: change the issue's place on a Project with gh project item-add, item-edit, item-archive and item-delete, which livw reads, or name the operation with livw[graphql %s]", names[0])
 		} else {
 			r.report(a.Line, false, "livw does not read GraphQL: name the operation with livw[graphql %s]", names[0])
 		}
