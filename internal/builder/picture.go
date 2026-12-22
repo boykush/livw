@@ -123,7 +123,7 @@ func (r *renderer) before(p *picture, n *graph.Node, port graph.Port) *box {
 			b.Small = strings.Join(crons, "\n")
 		}
 	}
-	_, b.People = catalog.Events[strings.Split(port.Event, ".")[0]]
+	b.People = catalog.ByPeople(port.Event)
 	s := p.box(b)
 	for _, l := range others(r.graph.Before(port), n) {
 		if l.Starts != graph.StartsNo {
@@ -160,6 +160,10 @@ func (r *renderer) state(port graph.Port) box {
 		// A run is the workflow's, said in one: "Release completed".
 		if typ, ok := strings.CutPrefix(port.Event, "workflow_run."); ok {
 			b.Title, b.Small = i18n.T(r.cfg.Lang, "run."+typ, port.Arg), ""
+		}
+		// So is a dispatch, by the name its sender gives it.
+		if port.Event == catalog.Free {
+			b.Title, b.Small = i18n.T(r.cfg.Lang, "dispatch.named", port.Arg), ""
 		}
 	}
 	return b

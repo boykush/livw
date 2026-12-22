@@ -24,6 +24,10 @@ type Port struct {
 	// push marks a pull request's merge read from the push to the default
 	// branch: the event the workflow sees is the push.
 	push bool
+	// target marks a pull request's activity a workflow sees as
+	// pull_request_target: the same activity of the same pull request, run in
+	// the context of its base.
+	target bool
 }
 
 // merged is where a pull request's merge is drawn, whether a rule starts on its
@@ -417,25 +421,36 @@ func ports(w *workflow.Workflow, j *workflow.Job) []Port {
 			}
 			continue
 		}
-		if _, ok := catalog.Events[t.Event]; !ok {
+		// A dispatch's type is its sender's name for it, a state of its own.
+		if t.Event == catalog.Free && len(t.Types) > 0 {
+			for _, name := range t.Types {
+				out = append(out, Port{Event: t.Event, Arg: name})
+			}
+			continue
+		}
+		types := catalog.TypesOf(t.Event, t.Types)
+		// A run of no workflow named is the event alone, as it always was.
+		if len(types) == 0 || t.Event == "workflow_run" {
 			out = append(out, Port{Event: t.Event})
 			continue
 		}
-		types := t.Types
-		if len(types) == 0 {
-			types = []string{"*"}
+		// pull_request_target is the pull request's own activity, so it stands
+		// where pull_request does: a merge is one merge.
+		name, target := t.Event, t.Event == "pull_request_target"
+		if target {
+			name = "pull_request"
 		}
 		for _, typ := range types {
-			event := t.Event + "." + typ
+			event := name + "." + typ
 			for _, c := range conds(j) {
 				for _, arg := range c.Compared(argPath[event]) {
-					p := Port{Event: event, Arg: arg}
+					p := Port{Event: event, Arg: arg, target: target}
 					if !slices.ContainsFunc(out, func(q Port) bool { return q.ID() == p.ID() }) {
 						out = append(out, p)
 					}
 				}
 			}
-			out = append(out, Port{Event: event})
+			out = append(out, Port{Event: event, target: target})
 		}
 	}
 	return out
@@ -572,6 +587,12 @@ func (e *env) Lookup(path string) expr.Value {
 	event, action, _ := strings.Cut(e.start.Event, ".")
 	if e.start.push {
 		event, action = "push", ""
+	}
+	if e.start.target {
+		event = "pull_request_target"
+	}
+	if event == catalog.Free {
+		action = e.start.Arg
 	}
 	switch path {
 	case "github.event_name":

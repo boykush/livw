@@ -450,3 +450,41 @@ func TestDispatchesAreNamed(t *testing.T) {
 		t.Errorf("an unknown activity of workflow_run: %v", problems)
 	}
 }
+
+// A type an event does not have is a mistake in on:, for every event livw
+// knows. A dispatch's types are its sender's to name.
+func TestActivityTypesAreChecked(t *testing.T) {
+	for on, want := range map[string]string{
+		"release:\n    types: [published, released]":            "",
+		"release:\n    types: [publish]":                        `release has no activity type "publish"`,
+		"check_run:\n    types: [complete]":                     `check_run has no activity type "complete"`,
+		"pull_request_target:\n    types: [closed, milestoned]": "",
+		"pull_request_target:\n    types: [merged]":             `pull_request_target has no activity type "merged"`,
+		"push:\n    types: [created]":                           "push has no activity types",
+		"repository_dispatch:\n    types: [deploy, rollback]":   "",
+		"issues:\n    types: [open]":                            `issues has no activity type "open"`,
+		"made_up:\n    types: [anything]":                       "",
+	} {
+		_, problems := Parse("x.yml", []byte("on:\n  "+on+"\njobs: {}\n"))
+		switch {
+		case want == "" && len(problems) > 0:
+			t.Errorf("%q: %v", on, problems)
+		case want != "" && (len(problems) != 1 || problems[0].Message != want || !problems[0].Fatal):
+			t.Errorf("%q: %v, want %s", on, problems, want)
+		}
+	}
+}
+
+// Starting on an event of an issue's life makes a workflow about issues; one
+// that starts on a release or a check and leaves issues alone is not.
+func TestAboutIssues(t *testing.T) {
+	for on, want := range map[string]bool{
+		"issues": true, "issue_comment": true, "pull_request": true, "pull_request_target": true,
+		"release": false, "check_run": false, "status": false, "discussion": false, "push": false,
+	} {
+		w, _ := Parse("x.yml", []byte("on: "+on+"\njobs:\n  a:\n    steps:\n      - run: echo hi\n"))
+		if w.AboutIssues() != want {
+			t.Errorf("%s: about issues %v", on, !want)
+		}
+	}
+}

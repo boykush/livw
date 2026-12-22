@@ -24,10 +24,11 @@
     function state(p) {
       var id = 'state ' + idOf(p), ev = events[p.event];
       return nodes[id] || (nodes[id] = {
-        // A run is said with the workflow it is of, as in internal/builder.
+        // A run is said with the workflow it is of, and a dispatch with its name,
+        // as in internal/builder.
         id: id, type: 'state', title: p.arg && ev.named ? ev.named.replace('%s', p.arg) : p.arg || ev.text,
         small: p.arg && !ev.named && p.event !== 'issues.labeled' ? ev.text : '', tone: ev.tone, code: p.event,
-        people: /^issue/.test(p.event), pressed: around === id,
+        people: !!ev.people, pressed: around === id,
         press: function () { around = around === id ? '' : id; apply(); save(); }
       });
     }

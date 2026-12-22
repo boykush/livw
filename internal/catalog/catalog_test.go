@@ -52,21 +52,87 @@ func TestParseRefusesWhatItDoesNotKnow(t *testing.T) {
 
 // A kind or an event with no words or colour would break a site, not this test.
 func TestEveryKindCanBeDrawn(t *testing.T) {
-	for _, k := range catalog.Kinds {
-		spec := catalog.SpecOf(k)
-		if spec.Tone == "" {
-			t.Errorf("%s has no tone", k)
+	for _, lang := range []i18n.Lang{i18n.English, i18n.Japanese} {
+		for _, k := range catalog.Kinds {
+			spec := catalog.SpecOf(k)
+			if spec.Tone == "" {
+				t.Errorf("%s has no tone", k)
+			}
+			i18n.T(lang, "kind."+string(k))
+			if event, typ, ok := strings.Cut(spec.Event, "."); ok && !slices.Contains(catalog.Events[event], typ) {
+				t.Errorf("%s raises %s, which GitHub does not", k, spec.Event)
+			}
 		}
-		i18n.T(i18n.English, "kind."+string(k))
-		if event, typ, ok := strings.Cut(spec.Event, "."); ok && !slices.Contains(catalog.Events[event], typ) {
-			t.Errorf("%s raises %s, which GitHub does not", k, spec.Event)
+		for event, types := range catalog.Events {
+			names := []string{event}
+			if len(types) > 0 {
+				names = []string{event + ".*"}
+			}
+			for _, typ := range types {
+				names = append(names, event+"."+typ)
+			}
+			for _, name := range names {
+				if i18n.Event(lang, name) == name {
+					t.Errorf("%s: no words for %s", lang, name)
+				}
+			}
+		}
+		i18n.T(lang, "dispatch.named", "deploy")
+	}
+}
+
+// Every event GitHub starts a workflow on is known, with its activity types:
+// those an event has none of start the workflow alone.
+func TestEveryEventIsKnown(t *testing.T) {
+	for event, types := range map[string][]string{
+		"branch_protection_rule":      {"created", "edited", "deleted"},
+		"check_run":                   {"created", "rerequested", "completed", "requested_action"},
+		"check_suite":                 {"completed"},
+		"discussion":                  {"created", "edited", "deleted", "transferred", "pinned", "unpinned", "labeled", "unlabeled", "locked", "unlocked", "category_changed", "answered", "unanswered"},
+		"discussion_comment":          {"created", "edited", "deleted"},
+		"label":                       {"created", "edited", "deleted"},
+		"merge_group":                 {"checks_requested"},
+		"milestone":                   {"created", "closed", "opened", "edited", "deleted"},
+		"pull_request_review":         {"submitted", "edited", "dismissed"},
+		"pull_request_review_comment": {"created", "edited", "deleted"},
+		"pull_request_target":         catalog.Events["pull_request"],
+		"registry_package":            {"published", "updated"},
+		"release":                     {"published", "unpublished", "created", "edited", "deleted", "prereleased", "released"},
+		"watch":                       {"started"},
+		"workflow_run":                {"requested", "in_progress", "completed"},
+	} {
+		if got := catalog.Events[event]; !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(types))) {
+			t.Errorf("%s: %v, want %v", event, got, types)
 		}
 	}
-	for event, types := range catalog.Events {
-		for _, typ := range types {
-			if name := event + "." + typ; i18n.Event(i18n.English, name) == name {
-				t.Errorf("no words for %s", name)
-			}
+	for _, event := range []string{
+		"create", "delete", "deployment", "deployment_status", "fork", "gollum", "image_version", "page_build",
+		"public", "push", "schedule", "status", "workflow_call", "workflow_dispatch", "repository_dispatch",
+	} {
+		if types, ok := catalog.Events[event]; !ok || len(types) > 0 {
+			t.Errorf("%s: %v, %v", event, types, ok)
+		}
+	}
+	for event, want := range map[string][]string{
+		"pull_request":        {"opened", "synchronize", "reopened"},
+		"pull_request_target": {"opened", "synchronize", "reopened"},
+		"release":             {"*"},
+		"push":                nil,
+	} {
+		if got := catalog.TypesOf(event, nil); !slices.Equal(got, want) {
+			t.Errorf("%s with no types starts on %v, want %v", event, got, want)
+		}
+	}
+}
+
+// A machine raises a check or a status, so no person is drawn raising it.
+func TestPeopleRaiseWhatTheyDo(t *testing.T) {
+	for event, want := range map[string]bool{
+		"issues.opened": true, "issue_comment.created": true, "pull_request.closed": true, "release.published": true,
+		"check_run.completed": false, "status": false, "schedule": false, "workflow_run.completed": false,
+	} {
+		if catalog.ByPeople(event) != want {
+			t.Errorf("%s: people %v", event, !want)
 		}
 	}
 }

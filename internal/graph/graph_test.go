@@ -161,3 +161,71 @@ jobs:
 		}
 	}
 }
+
+// starts lists what a one-rule workflow starts on.
+func starts(t *testing.T, on, cond string) []string {
+	t.Helper()
+	src := "on:\n  " + on + "\njobs:\n  j:\n"
+	if cond != "" {
+		src += "    if: " + cond + "\n"
+	}
+	src += "    steps:\n      - run: |\n          # livw: Marks it.\n          gh issue edit \"$N\" --add-label x\n"
+	w, problems := workflow.Parse("w.yml", []byte(src))
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	g := Build([]*workflow.Workflow{w}, config.Kinds{})
+	var out []string
+	for _, n := range g.Nodes {
+		for _, p := range n.In {
+			out = append(out, p.ID())
+		}
+	}
+	return out
+}
+
+// Each event starts a rule on each of its types, as on: names them or GitHub
+// starts it by default. An event with no types starts it alone, and a
+// dispatch starts it on each name its sender gives.
+func TestStartsOnEachType(t *testing.T) {
+	for on, want := range map[string][]string{
+		"release:\n    types: [published, prereleased]": {"release.published", "release.prereleased"},
+		"release":                             {"release.*"},
+		"discussion:\n    types: [answered]":  {"discussion.answered"},
+		"pull_request":                        {"pull_request.opened", "pull_request.synchronize", "pull_request.reopened"},
+		"pull_request_target":                 {"pull_request.opened", "pull_request.synchronize", "pull_request.reopened"},
+		"pull_request:\n    types: [labeled]": {"pull_request.labeled"},
+		"check_run":                           {"check_run.*"},
+		"status":                              {"status"},
+		"push":                                {"push"},
+		"schedule:\n    - cron: '0 0 * * *'":  {"schedule"},
+		"workflow_dispatch":                   {"workflow_dispatch"},
+		"repository_dispatch:\n    types: [deploy]": {"repository_dispatch:deploy"},
+		"repository_dispatch":                       {"repository_dispatch"},
+	} {
+		if got := starts(t, on, ""); !slices.Equal(got, want) {
+			t.Errorf("%q: starts on %v, want %v", on, got, want)
+		}
+	}
+}
+
+// pull_request_target is the pull request's own activity: its merge is the
+// one a rule on pull_request sees, while the rule still knows which event it
+// started on.
+func TestPullRequestTargetIsThePullRequest(t *testing.T) {
+	const merged = "github.event.pull_request.merged == true"
+	a := starts(t, "pull_request_target:\n    types: [closed]", merged)
+	b := starts(t, "pull_request:\n    types: [closed]", merged)
+	if !slices.Equal(a, b) || !slices.Equal(a, []string{"pull_request.closed"}) {
+		t.Errorf("target starts on %v, pull_request on %v", a, b)
+	}
+	if got := starts(t, "pull_request_target:\n    types: [closed]", "github.event_name == 'pull_request_target'"); len(got) != 1 {
+		t.Errorf("a rule on pull_request_target does not start on it: %v", got)
+	}
+	if got := starts(t, "pull_request_target:\n    types: [closed]", "github.event_name == 'pull_request'"); len(got) != 0 {
+		t.Errorf("a rule on pull_request_target starts on pull_request: %v", got)
+	}
+	if got := starts(t, "repository_dispatch:\n    types: [deploy, rollback]", "github.event.action == 'deploy'"); !slices.Equal(got, []string{"repository_dispatch:deploy"}) {
+		t.Errorf("a dispatch's action is its name: %v", got)
+	}
+}

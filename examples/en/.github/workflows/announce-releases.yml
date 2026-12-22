@@ -1,0 +1,27 @@
+# livw: enabled
+name: Announce releases
+
+# Marks the issues a release ships once it is published.
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  # A release note is where the people who asked for a change hear of it.
+  released:
+    name: When a release is published, mark the deployed issues released
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Mark them released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for n in $(gh issue list --state closed --label deployed --json number --jq '.[].number'); do
+            # livw: Shows the change is in a published release.
+            gh issue edit "$n" --remove-label deployed --add-label released
+          done

@@ -3,6 +3,8 @@
 // error in the workflow's annotation, never a box with free text in it.
 package catalog
 
+import "strings"
+
 // Kind is one thing an operation does to an issue.
 type Kind string
 
@@ -101,24 +103,114 @@ var specs = map[Kind]Spec{
 // SpecOf describes a kind.
 func SpecOf(k Kind) Spec { return specs[k] }
 
-// Events are the activity types of the events livw follows, as listed in
+// RunTypes are the activity types of workflow_run: the run of another
+// workflow, which livw follows where a rule waits for one that a rule starts.
+var RunTypes = []string{"requested", "in_progress", "completed"}
+
+// pullRequest are the activity types of a pull request, raised alike for
+// pull_request and pull_request_target.
+var pullRequest = []string{
+	"opened", "edited", "closed", "reopened", "synchronize", "converted_to_draft", "ready_for_review", "assigned", "unassigned", "labeled", "unlabeled", "locked", "unlocked", "review_requested", "review_request_removed", "auto_merge_enabled", "auto_merge_disabled", "milestoned", "demilestoned", "enqueued", "dequeued",
+}
+
+// Events are every event a workflow can start on, with its activity types, as
+// listed in
 // https://docs.github.com/actions/reference/workflows-and-actions/events-that-trigger-workflows
-// A pull request is followed as what carries an issue's work.
+// An event with none has an empty list. repository_dispatch has types of its
+// sender's naming: see Free.
 var Events = map[string][]string{
+	"branch_protection_rule": {"created", "edited", "deleted"},
+	"check_run":              {"created", "rerequested", "completed", "requested_action"},
+	"check_suite":            {"completed"},
+	"create":                 nil,
+	"delete":                 nil,
+	"deployment":             nil,
+	"deployment_status":      nil,
+	"discussion": {
+		"created", "edited", "deleted", "transferred", "pinned", "unpinned", "labeled", "unlabeled",
+		"locked", "unlocked", "category_changed", "answered", "unanswered",
+	},
+	"discussion_comment": {"created", "edited", "deleted"},
+	"fork":               nil,
+	"gollum":             nil,
+	"image_version":      nil,
 	"issues": {
 		"opened", "edited", "deleted", "transferred", "pinned", "unpinned", "closed", "reopened",
 		"assigned", "unassigned", "labeled", "unlabeled", "locked", "unlocked", "milestoned",
 		"demilestoned", "typed", "untyped", "field_added", "field_removed", "status_changed",
 	},
-	"issue_comment": {"created", "edited", "deleted"},
-	"pull_request": {
-		"opened", "edited", "closed", "reopened", "synchronize", "converted_to_draft", "ready_for_review", "assigned", "unassigned", "labeled", "unlabeled", "locked", "unlocked", "review_requested", "review_request_removed", "auto_merge_enabled", "auto_merge_disabled", "milestoned", "demilestoned", "enqueued", "dequeued",
-	},
+	"issue_comment":               {"created", "edited", "deleted"},
+	"label":                       {"created", "edited", "deleted"},
+	"merge_group":                 {"checks_requested"},
+	"milestone":                   {"created", "closed", "opened", "edited", "deleted"},
+	"page_build":                  nil,
+	"public":                      nil,
+	"pull_request":                pullRequest,
+	"pull_request_review":         {"submitted", "edited", "dismissed"},
+	"pull_request_review_comment": {"created", "edited", "deleted"},
+	"pull_request_target":         pullRequest,
+	"push":                        nil,
+	"registry_package":            {"published", "updated"},
+	"release":                     {"published", "unpublished", "created", "edited", "deleted", "prereleased", "released"},
+	"repository_dispatch":         nil,
+	"schedule":                    nil,
+	"status":                      nil,
+	"watch":                       {"started"},
+	"workflow_call":               nil,
+	"workflow_dispatch":           nil,
+	"workflow_run":                RunTypes,
 }
 
-// RunTypes are the activity types of workflow_run: the run of another
-// workflow, which livw follows where a rule waits for one that a rule starts.
-var RunTypes = []string{"requested", "in_progress", "completed"}
+// Free is the event whose types its sender names: a repository_dispatch's
+// event_type. A name written under it is no mistake, and stands for itself.
+const Free = "repository_dispatch"
+
+// Defaults are the activity types an event starts a workflow on where the
+// workflow names none, for the events that do not start on every one.
+var Defaults = map[string][]string{
+	"pull_request":        {"opened", "synchronize", "reopened"},
+	"pull_request_target": {"opened", "synchronize", "reopened"},
+}
+
+// Typed says whether an event has activity types a workflow can name.
+func Typed(event string) bool { return len(Events[event]) > 0 }
+
+// TypesOf are the activity types a trigger starts on: those it names, or else
+// the event's defaults, or "*" for every one. An event with no types has none.
+func TypesOf(event string, named []string) []string {
+	switch {
+	case !Typed(event):
+		return nil
+	case len(named) > 0:
+		return named
+	case Defaults[event] != nil:
+		return Defaults[event]
+	}
+	return []string{"*"}
+}
+
+// About are the events of an issue's life: an issue's own, and those of the
+// pull request that carries its work. A workflow starting on one is about
+// issues even where it changes none.
+var About = map[string]bool{
+	"issues": true, "issue_comment": true, "pull_request": true, "pull_request_target": true,
+}
+
+// people are the events a person raises, on GitHub or through an app, as
+// opposed to those a machine does: a check, a deployment, a build.
+var people = map[string]bool{
+	"branch_protection_rule": true, "discussion": true, "discussion_comment": true, "fork": true,
+	"gollum": true, "issues": true, "issue_comment": true, "label": true, "milestone": true,
+	"public": true, "pull_request": true, "pull_request_review": true,
+	"pull_request_review_comment": true, "pull_request_target": true, "release": true, "watch": true,
+}
+
+// ByPeople says whether a person raises the event, written with its type or
+// not: "issues.opened" or "issues".
+func ByPeople(event string) bool {
+	name, _, _ := strings.Cut(event, ".")
+	return people[name]
+}
 
 // ToneOf is the colour of an event: that of the operation raising it.
 func ToneOf(event string) Tone {

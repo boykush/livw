@@ -1,0 +1,27 @@
+# livw: enabled
+name: リリースの告知
+
+# リリースを公開したら、それに入った Issue に印を付ける。
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  # リリースノートで、頼んだ人が変更を知る。
+  released:
+    name: リリースを公開したら、デプロイ済みの Issue をリリース済みにする
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: リリース済みにする
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for n in $(gh issue list --state closed --label deployed --json number --jq '.[].number'); do
+            # livw: 変更が公開したリリースに入ったことを示す。
+            gh issue edit "$n" --remove-label deployed --add-label released
+          done

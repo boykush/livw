@@ -37,3 +37,6 @@
 - name: deployed
   color: 0e8a16
   description: In production
+- name: released
+  color: 5319e7
+  description: In a published release

@@ -37,3 +37,6 @@
 - name: deployed
   color: 0e8a16
   description: 本番に出た
+- name: released
+  color: 5319e7
+  description: 公開したリリースに入った
