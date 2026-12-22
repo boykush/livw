@@ -267,15 +267,18 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 	v := lifecycleView{frame: around}
 	cards := []card{}
 	events := map[string]eventWords{}
-	word := func(event string) {
-		w := eventWords{i18n.Event(lang, event), catalog.ToneOf(event), "", catalog.ByPeople(event)}
+	// A port is said by its event, narrowed to the case it stands for: a
+	// merge, a comment on a pull request.
+	word := func(p graph.Port) {
+		event := p.Event
+		w := eventWords{i18n.Event(lang, p.Word()), catalog.ToneOf(event), "", catalog.ByPeople(event)}
 		if typ, ok := strings.CutPrefix(event, "workflow_run."); ok {
 			w.Named = i18n.T(lang, "run."+typ)
 		}
 		if event == catalog.Free {
 			w.Named = i18n.T(lang, "dispatch.named")
 		}
-		events[event] = w
+		events[p.Word()] = w
 	}
 	for _, k := range r.graph.Kinds {
 		_, name, _ := strings.Cut(k, ":")
@@ -292,17 +295,17 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 			}
 		}
 		for _, p := range n.In {
-			word(p.Event)
+			word(p)
 			o := option{Value: p.Event, Text: i18n.Event(lang, p.Event)}
 			if !slices.Contains(v.Starts, o) {
 				v.Starts = append(v.Starts, o)
 			}
 		}
 		for _, p := range n.From {
-			word(p.Event)
+			word(p)
 		}
 		for _, e := range n.Out {
-			word(e.Event)
+			word(e.Port)
 		}
 		cards = append(cards, c)
 	}
@@ -313,7 +316,7 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 // words are the ones the drawing script writes.
 func (r *renderer) words() map[string]string {
 	out := map[string]string{}
-	for _, k := range []string{"outside", "fit", "full", "stops", "unknown"} {
+	for _, k := range []string{"outside", "fit", "full", "stops", "unknown", "approval"} {
 		out[k] = i18n.T(r.cfg.Lang, "map."+k)
 	}
 	for _, k := range []string{"if", "then"} {
@@ -438,10 +441,12 @@ type act struct {
 	Href    string     `json:"href,omitempty"`
 	Unsaid  bool       `json:"unsaid,omitempty"`
 	Does    []doing    `json:"does"`
-	// Stops are the rules its token keeps from starting, and Unsure those it
-	// may or may not start.
+	// Stops are the rules its token keeps from starting, Unsure those it
+	// may or may not start, and Held those it starts once someone approves
+	// the run.
 	Stops  []string `json:"stops,omitempty"`
 	Unsure []string `json:"unsure,omitempty"`
+	Held   []string `json:"held,omitempty"`
 }
 
 type ruleView struct {
@@ -506,6 +511,8 @@ func (r *renderer) acts(file string, n *graph.Node) []act {
 						av.Stops = append(av.Stops, l.Node.Job.Name)
 					case graph.StartsUnknown:
 						av.Unsure = append(av.Unsure, l.Node.Job.Name)
+					case graph.StartsApproval:
+						av.Held = append(av.Held, l.Node.Job.Name)
 					}
 				}
 			}
