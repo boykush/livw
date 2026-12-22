@@ -52,8 +52,8 @@
       row.append(p);
     }
     if (a.if) row.append(cond(a.if));
-    [['stops', 'stops'], ['unsure', 'quiet']].forEach(function (n) {
-      if (a[n[0]]) row.append(el('p', n[1], [n[0] === 'stops' ? words.stops : words.unknown].concat(a[n[0]]).join('\n')));
+    [['stops', 'stops', words.stops], ['held', 'held', words.approval], ['unsure', 'quiet', words.unknown]].forEach(function (n) {
+      if (a[n[0]]) row.append(el('p', n[1], [n[2]].concat(a[n[0]]).join('\n')));
     });
     return row;
   }
@@ -241,7 +241,7 @@
     var size = arrange(g);
     var lines = svg('svg', { 'class': 'lines', width: size.w, height: size.h });
     var defs = svg('defs', {});
-    [['yes', '#7b8494'], ['from', '#aab1bd'], ['unknown', '#7b8494'], ['no', '#b93838']].forEach(function (m) {
+    [['yes', '#7b8494'], ['from', '#aab1bd'], ['unknown', '#7b8494'], ['no', '#b93838'], ['approval', '#b45309']].forEach(function (m) {
       var marker = svg('marker', { id: 'tip-' + m[0], viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
       marker.append(svg('path', { d: 'M0 0L8 4L0 8z', fill: m[1] }));
       defs.append(marker);
@@ -283,7 +283,7 @@
       n.el.addEventListener('mouseenter', function () { light(true); });
       n.el.addEventListener('mouseleave', function () { light(false); });
     });
-    ['from', 'no', 'unknown'].forEach(function (how) {
+    ['from', 'no', 'approval', 'unknown'].forEach(function (how) {
       document.querySelector('[data-legend="' + how + '"]').hidden = !g.edges.some(function (e) { return e.how === how; });
     });
     document.querySelector('[data-legend="guard"]').hidden = !map.querySelector('.guard.named');

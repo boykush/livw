@@ -71,6 +71,7 @@ a.owner:hover { text-decoration: underline; }
 .path, .value, .test .code { font-family: var(--mono); }
 .value { font-weight: 500; color: #a03a12; }
 .stops { margin-top: 4px; color: #991b1b; }
+.held { margin-top: 4px; color: #92400e; }
 .pills { display: flex; flex-wrap: wrap; gap: 4px; }
 .pill { font-size: 12px; line-height: 18px; padding: 1px 8px; border-radius: 4px; color: var(--ink); background: var(--fill); border: 1px solid var(--line); overflow-wrap: anywhere; }
 .pill code { font-weight: 500; }
@@ -91,6 +92,7 @@ a.owner:hover { text-decoration: underline; }
 .edge.from { stroke: #aab1bd; stroke-width: 1.2; }
 .edge.no { stroke: #b93838; stroke-dasharray: 5 4; }
 .edge.unknown { stroke-dasharray: 2 4; }
+.edge.approval { stroke: #b45309; stroke-dasharray: 8 3 2 3; }
 #map.hover .edge:not(.on) { opacity: .18; }
 #map.hover .node:not(.on) { opacity: .4; }
 .guard { font-size: 11px; line-height: 16px; color: var(--muted); }

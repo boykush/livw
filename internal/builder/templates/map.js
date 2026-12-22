@@ -6,14 +6,17 @@
   var fold = function (s) { return s.normalize('NFKC').toLowerCase(); };
   rules.forEach(function (r) { r.folded = fold(r.search); r.in = r.in || []; r.from = r.from || []; r.out = r.out || []; r.does = r.does || []; r.kinds = r.kinds || []; r.after = r.after || []; r.owners = r.owners || []; });
 
-  function idOf(p) { return p.arg ? p.event + ':' + p.arg : p.event; }
+  // Mirrors Port.Word and Port.ID in internal/graph: a port narrowed to a case,
+  // a merge or a comment on a pull request, is a state of its own.
+  function wordOf(p) { return p.only ? p.event + '#' + p.only : p.event; }
+  function idOf(p) { return p.arg ? wordOf(p) + ':' + p.arg : wordOf(p); }
   function field(name) { return form.elements[name] ? form.elements[name].value : ''; }
   function has(p, kind) { return p.kinds.indexOf(kind) !== -1; }
 
   // Mirrors meets in internal/graph: a rule that names no label starts on any.
   function meets(from, to) {
     var all = to.event.slice(-2) === '.*' && from.event.indexOf(to.event.slice(0, -1)) === 0;
-    return (from.event === to.event || all) && !(to.arg && from.arg !== to.arg);
+    return (from.event === to.event || all) && !(to.arg && from.arg !== to.arg) && !(from.only && to.only && from.only !== to.only);
   }
 
   // build gives the states and rules to draw, and the lines between them.
@@ -22,7 +25,7 @@
     function starts(p) { return has(p, kind) && (!on || p.event === on); }
     var nodes = {}, edges = [], seen = {};
     function state(p) {
-      var id = 'state ' + idOf(p), ev = events[p.event];
+      var id = 'state ' + idOf(p), ev = events[wordOf(p)];
       return nodes[id] || (nodes[id] = {
         // A run is said with the workflow it is of, and a dispatch with its name,
         // as in internal/builder.
@@ -59,11 +62,14 @@
         if (!has(e, kind)) return;
         // A rule that would start itself is left out, as in internal/builder.
         var next = ins.filter(function (i) { return i.rule !== r && meets(e, i.port); });
-        if (!e.state && (!next.length || e.starts === 'no')) return;
+        // A run held for approval is pull_request's alone, as in internal/graph.
+        var how = e.starts;
+        if (how === 'approval' && next.length && next.every(function (i) { return i.port.target; })) how = 'no';
+        if (!e.state && (!next.length || how === 'no')) return;
         var s = state(e);
-        if (e.starts !== 'no') s.people = false;
+        if (how !== 'no') s.people = false;
         // A workflow opening an issue starts another life, not the next step of this one.
-        link(nodes['r ' + r.key], s, next.length ? e.starts : 'yes', e.event === 'issues.opened');
+        link(nodes['r ' + r.key], s, next.length ? how : 'yes', e.event === 'issues.opened');
         next.forEach(function (i) { link(s, nodes['r ' + i.rule.key], 'yes'); });
       });
     });
