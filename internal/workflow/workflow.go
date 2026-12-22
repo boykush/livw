@@ -273,7 +273,7 @@ var topName = regexp.MustCompile(`^(name|"name"|'name')\s*:`)
 // AboutIssues says whether the workflow starts on an issue or changes one.
 func (w *Workflow) AboutIssues() bool {
 	for _, t := range w.Triggers {
-		if _, ok := catalog.Events[t.Event]; ok || t.Merge {
+		if catalog.About[t.Event] || t.Merge {
 			return true
 		}
 	}
@@ -369,11 +369,15 @@ func (r *reader) triggers(on *yaml.Node) []Trigger {
 	}
 	for _, t := range out {
 		known, ok := catalog.Events[t.Event]
-		if t.Event == "workflow_run" {
-			known, ok = catalog.RunTypes, true
+		if !ok || t.Event == catalog.Free {
+			continue
+		}
+		if len(known) == 0 && len(t.Types) > 0 {
+			r.report(t.Line, true, "%s has no activity types", t.Event)
+			continue
 		}
 		for _, typ := range t.Types {
-			if ok && !slices.Contains(known, typ) {
+			if !slices.Contains(known, typ) {
 				r.report(t.Line, true, "%s has no activity type %q", t.Event, typ)
 			}
 		}

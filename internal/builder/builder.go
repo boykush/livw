@@ -227,6 +227,8 @@ type eventWords struct {
 	// Named writes the event with what it is about, where %s is that: the
 	// workflow a run is of.
 	Named string `json:"named,omitempty"`
+	// People says a person raises it, as the rule's page draws it.
+	People bool `json:"people,omitempty"`
 }
 
 type lifecycleView struct {
@@ -266,10 +268,14 @@ func (r *renderer) lifecycle() (lifecycleView, error) {
 	cards := []card{}
 	events := map[string]eventWords{}
 	word := func(event string) {
-		events[event] = eventWords{i18n.Event(lang, event), catalog.ToneOf(event), ""}
+		w := eventWords{i18n.Event(lang, event), catalog.ToneOf(event), "", catalog.ByPeople(event)}
 		if typ, ok := strings.CutPrefix(event, "workflow_run."); ok {
-			events[event] = eventWords{i18n.Event(lang, event), catalog.ToneOf(event), i18n.T(lang, "run."+typ)}
+			w.Named = i18n.T(lang, "run."+typ)
 		}
+		if event == catalog.Free {
+			w.Named = i18n.T(lang, "dispatch.named")
+		}
+		events[event] = w
 	}
 	for _, k := range r.graph.Kinds {
 		_, name, _ := strings.Cut(k, ":")
@@ -386,13 +392,17 @@ func (r *renderer) triggers(w *workflow.Workflow) []string {
 			}
 			continue
 		}
-		if _, ok := catalog.Events[t.Event]; !ok {
-			out = append(out, i18n.Event(lang, t.Event))
+		// A dispatch is said with the name its sender gives it.
+		if t.Event == catalog.Free && len(t.Types) > 0 {
+			for _, name := range t.Types {
+				out = append(out, i18n.T(lang, "dispatch.named", name))
+			}
 			continue
 		}
-		types := t.Types
-		if len(types) == 0 {
-			types = []string{"*"}
+		types := catalog.TypesOf(t.Event, t.Types)
+		if len(types) == 0 || t.Event == "workflow_run" {
+			out = append(out, i18n.Event(lang, t.Event))
+			continue
 		}
 		for _, typ := range types {
 			out = append(out, i18n.Event(lang, t.Event+"."+typ))

@@ -596,7 +596,7 @@ func TestPushToTheDefaultBranchReadsAsAMerge(t *testing.T) {
 	for conf, want := range map[string][]string{
 		"default-branch: trunk\n":           {`"event":"pull_request.closed"`, `"starts":["PR merged"]`, `"guard":"PR merged"`},
 		"lang: ja\ndefault-branch: trunk\n": {`"starts":["PR マージ"]`, `"guard":"PR のマージ"`},
-		"":                                  {`"event":"push"`, `"starts":["push"]`},
+		"":                                  {`"event":"push"`, `"starts":["Push"]`},
 	} {
 		if err := os.WriteFile(filepath.Join(root, config.File), []byte(conf), 0o644); err != nil {
 			t.Fatal(err)
@@ -886,6 +886,67 @@ func TestARunLeadsOn(t *testing.T) {
 		for _, part := range []string{`"title":"` + want + `"`, `"id":"before tag.staging"`} {
 			if !strings.Contains(string(page), part) {
 				t.Errorf("%q: no %s on the rule's page", conf, part)
+			}
+		}
+	}
+}
+
+// An event livw knows now is drawn by each type on: names, in either language:
+// on a rule's page, in the list and in the lifecycle, and offered as a trigger.
+// A dispatch is drawn by the name its sender gives it, and a check as nothing
+// a person does.
+func TestEveryEventIsDrawnByType(t *testing.T) {
+	root, out := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, workflow.Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const act = "jobs:\n  a:\n    steps:\n      - run: |\n          # livw: Marks it.\n          gh issue edit 1 --add-label x\n"
+	for name, on := range map[string]string{
+		"release.yml":  "release:\n    types: [published]",
+		"dispatch.yml": "repository_dispatch:\n    types: [deploy]",
+		"check.yml":    "check_run:\n    types: [completed]",
+	} {
+		src := "# livw: enabled\nname: " + name + "\non:\n  " + on + "\n" + act
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for conf, want := range map[string][]string{
+		"":           {"Release published", "deploy (repository dispatch)", "Check run completed"},
+		"lang: ja\n": {"リリース公開", "deploy（リポジトリディスパッチ）", "チェック実行完了"},
+	} {
+		if err := os.WriteFile(filepath.Join(root, config.File), []byte(conf), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := (&Builder{Root: root, OutDir: out}).Build(); err != nil {
+			t.Fatal(err)
+		}
+		lifecycle, err := os.ReadFile(filepath.Join(out, "map.html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range want {
+			if !strings.Contains(string(lifecycle), `"starts":["`+w+`"]`) {
+				t.Errorf("%q: the list does not start a rule on %s", conf, w)
+			}
+		}
+		for _, part := range []string{`"release.published":{"text":"` + want[0] + `","tone":"gray","people":true}`, `"check_run.completed":{"text":"` + want[2] + `","tone":"gray"}`, `value="release.published"`} {
+			if !strings.Contains(string(lifecycle), part) {
+				t.Errorf("%q: no %s in the lifecycle", conf, part)
+			}
+		}
+		for file, part := range map[string]string{
+			"release.yml.a.html":  `"title":"` + want[0] + `","tone":"gray","code":"release.published","people":true`,
+			"dispatch.yml.a.html": `"title":"` + want[1] + `"`,
+			"check.yml.a.html":    `"title":"` + want[2] + `","tone":"gray","code":"check_run.completed"}`,
+		} {
+			page, err := os.ReadFile(filepath.Join(out, "rule", strings.Replace(file, ".yml", "", 1)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(page), part) {
+				t.Errorf("%q: no %s on %s", conf, part, file)
 			}
 		}
 	}
