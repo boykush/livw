@@ -19,3 +19,6 @@
 - name: implementer/claude
   color: d97757
   description: 実装担当は Claude
+- name: implementer/gh-aw
+  color: d97757
+  description: 実装担当は gh-aw で動く Claude（試用）
