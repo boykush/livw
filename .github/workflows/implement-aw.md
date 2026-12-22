@@ -26,10 +26,10 @@ engine:
   auth:
     type: github-oidc
     provider: anthropic
-    federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
-    organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
-    service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
-    workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+    federation-rule-id: fdrl_01GMzoW8t19yFAashz4sqXkF
+    organization-id: 6d74971d-2f41-4bd7-83d8-a9ce4749f08a
+    service-account-id: svac_01C5ckfP2NH1zcZxBseYsGpH
+    workspace-id: wrkspc_01AmY93PhJveLh5Sp1WmfSB7
 model: opus
 max-ai-credits: 1000 # 10 USD a run
 timeout-minutes: 60
