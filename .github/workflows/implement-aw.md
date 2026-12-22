@@ -20,16 +20,17 @@ permissions:
   id-token: write # exchanged for a short-lived Anthropic token
 
 # gh-aw takes no Claude subscription token. This one spends the Console
-# organization's API credits, and the ids are no secrets.
+# organization's API credits. The ids are no secrets, but Terraform makes them
+# (boykush/infrastructure-as-code), so each run reads what it last wrote.
 engine:
   id: claude
   auth:
     type: github-oidc
     provider: anthropic
-    federation-rule-id: fdrl_01GMzoW8t19yFAashz4sqXkF
-    organization-id: 6d74971d-2f41-4bd7-83d8-a9ce4749f08a
-    service-account-id: svac_01C5ckfP2NH1zcZxBseYsGpH
-    workspace-id: wrkspc_01AmY93PhJveLh5Sp1WmfSB7
+    federation-rule-id: ${{ needs.anthropic-ids.outputs.federation-rule-id }}
+    organization-id: ${{ needs.anthropic-ids.outputs.organization-id }}
+    service-account-id: ${{ needs.anthropic-ids.outputs.service-account-id }}
+    workspace-id: ${{ needs.anthropic-ids.outputs.workspace-id }}
 model: opus
 max-ai-credits: 1000 # 10 USD a run
 timeout-minutes: 60
@@ -48,6 +49,31 @@ steps:
   - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
 
 jobs:
+  anthropic-ids:
+    name: Anthropic の ID を読む
+    needs: activation # after the check on who labelled it
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # assume the role that reads the parameter
+    outputs:
+      federation-rule-id: ${{ steps.read.outputs.federation-rule-id }}
+      organization-id: ${{ steps.read.outputs.organization-id }}
+      service-account-id: ${{ steps.read.outputs.service-account-id }}
+      workspace-id: ${{ steps.read.outputs.workspace-id }}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: ap-northeast-1
+          role-to-assume: arn:aws:iam::509266991346:role/github-actions-anthropic-ids
+      - id: read
+        run: |
+          set -euo pipefail
+          ids=$(aws ssm get-parameter --name /anthropic/livw --query Parameter.Value --output text)
+          # An id that is missing stops the run here, not later as a refused login.
+          jq -er '
+            ("federation-rule-id", "organization-id", "service-account-id", "workspace-id") as $key
+            | "\($key)=\(.[$key] // error("/anthropic/livw has no \($key)"))"
+          ' <<<"$ids" >>"$GITHUB_OUTPUT"
   implementing:
     name: Project を Implementing にする
     needs: activation # after the check on who labelled it
