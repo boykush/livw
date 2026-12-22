@@ -28,6 +28,7 @@ var en = map[string]string{
 	"map.from":         "Required state",
 	"map.stops":        "Not triggered (GITHUB_TOKEN)",
 	"map.approval":     "Starts once approved (GITHUB_TOKEN)",
+	"map.written":      "%s (%s)",
 	"map.unknown":      "Unknown token",
 	"map.outside":      "Person or external app",
 	"map.fit":          "Fit",

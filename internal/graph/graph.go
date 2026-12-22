@@ -67,9 +67,10 @@ type Emit struct {
 	// cannot, by what the rule raising it writes out: the lifecycle leaves
 	// them out.
 	Not []string `json:"not,omitempty"`
-	// values are what the rule raising it writes out, by the path a condition
-	// reads them at: the assignee, the reason for a close.
-	values map[string]string
+	// Values are what the rule raising it writes out, by the path a condition
+	// reads them at: the assignee, the reason for a close. The lifecycle draws
+	// the event with them apart where they keep a rule in Not from starting.
+	Values map[string]string `json:"values,omitempty"`
 }
 
 // Starts is whether an event raised by a workflow reaches the next one.
@@ -619,7 +620,7 @@ func EmitOf(e catalog.Effect, token workflow.Token) (Emit, bool) {
 	if argPath[spec.Event] != "" && !e.Dynamic() {
 		out.Arg = e.Arg
 	}
-	out.values = written(e)
+	out.Values = written(e)
 	return out, true
 }
 
@@ -659,7 +660,7 @@ func addEmit(out []Emit, e catalog.Effect, token workflow.Token, kind string, ki
 		if out[i].ID() == emit.ID() && out[i].Starts == emit.Starts {
 			out[i].Kinds = with(out[i].Kinds, kind)
 			// Where two steps write different values, only a run tells which.
-			maps.DeleteFunc(out[i].values, func(k, v string) bool { return emit.values[k] != v })
+			maps.DeleteFunc(out[i].Values, func(k, v string) bool { return emit.Values[k] != v })
 			return out
 		}
 	}
@@ -814,7 +815,7 @@ func (e *env) Lookup(path string) expr.Value {
 		action = e.start.Arg
 	}
 	if e.raised != nil {
-		if v, ok := e.raised.values[path]; ok {
+		if v, ok := e.raised.Values[path]; ok {
 			return expr.Str(v)
 		}
 	}
