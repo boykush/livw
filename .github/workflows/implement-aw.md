@@ -2,7 +2,7 @@
 # A trial of GitHub Agentic Workflows beside implement.yml: the owner hands an issue
 # to one or the other by its label. Edit this file, then compile it into
 # implement-aw.lock.yml, the workflow GitHub runs, with gh-aw v1.5.4:
-#   gh aw compile implement-aw --approve --action-mode action --action-tag b959b7721ff6511c0401902140e351b7c20220cf
+#   gh aw compile implement-aw --approve
 name: 実装担当（gh-aw）
 
 on:
