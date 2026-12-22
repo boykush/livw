@@ -150,7 +150,7 @@ jobs:
 		}
 		g := Build([]*workflow.Workflow{w, waiting}, config.Kinds{})
 		var by []string
-		for _, l := range g.Before(g.Nodes[len(g.Nodes)-1].In[0]) {
+		for _, l := range g.Before(g.Nodes[len(g.Nodes)-1].In[0], g.Nodes[len(g.Nodes)-1]) {
 			by = append(by, l.Node.Key)
 			if l.Starts != StartsYes {
 				t.Errorf("%s: %s may not start it", name, l.Node.Key)
@@ -182,7 +182,7 @@ func TestDispatchingByTheAPILeadsWhereGhWorkflowRunDoes(t *testing.T) {
 		}
 		g := Build([]*workflow.Workflow{w, waiting}, config.Kinds{})
 		var by []string
-		for _, l := range g.Before(g.Nodes[len(g.Nodes)-1].In[0]) {
+		for _, l := range g.Before(g.Nodes[len(g.Nodes)-1].In[0], g.Nodes[len(g.Nodes)-1]) {
 			by = append(by, l.Node.Key+":"+string(l.Starts))
 		}
 		if !slices.Equal(by, []string{"tag.staging:yes"}) {

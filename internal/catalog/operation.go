@@ -22,6 +22,9 @@ const (
 type Effect struct {
 	Kind Kind
 	Arg  string
+	// Reason is why a Close closes the issue, as GitHub's state_reason says it:
+	// completed, not_planned or duplicate. It is empty where only a run knows.
+	Reason string
 }
 
 // Dynamic says the argument is only known when the workflow runs.
@@ -306,7 +309,7 @@ func effects(k Kind, value string) []Effect {
 	}
 	var out []Effect
 	for v := range strings.SplitSeq(value, ",") {
-		out = append(out, Effect{k, strings.TrimSpace(v)})
+		out = append(out, Effect{Kind: k, Arg: strings.TrimSpace(v)})
 	}
 	return out
 }
@@ -330,6 +333,7 @@ func parseCLI(group, verb string, args []string) (op Operation, ok bool, err err
 	for _, k := range cmd.effects {
 		op.Effects = append(op.Effects, Effect{Kind: k})
 	}
+	given := map[string]string{}
 	args = detach(args)
 	for i := 0; i < len(args); i++ {
 		arg, value, inline := strings.Cut(args[i], "=")
@@ -356,6 +360,7 @@ func parseCLI(group, verb string, args []string) (op Operation, ok bool, err err
 			i++
 			value = args[i]
 		}
+		given[arg] = value
 		switch {
 		case f.effect == "":
 		case f.effect == none:
@@ -369,8 +374,29 @@ func parseCLI(group, verb string, args []string) (op Operation, ok bool, err err
 	if cmd.needs && len(op.Effects) == 0 {
 		return Operation{}, true, fmt.Errorf("%s needs the options that say what it changes, such as --add-label triage", name)
 	}
+	if group == "issue" && verb == "close" {
+		reason := "completed" // what GitHub gives a close that names none
+		if r, ok := given["--reason"]; ok {
+			reason = closeReason(r)
+		}
+		if _, ok := given["--duplicate-of"]; ok {
+			reason = "duplicate"
+		}
+		op.Effects[0].Reason = reason
+	}
 	op.Effects = dedupe(op.Effects)
 	return op, true, nil
+}
+
+// closeReason is the state_reason a reason given to a close comes to: gh
+// writes "not planned" where the API writes not_planned. One known only when
+// the workflow runs, or one GitHub would refuse, is empty.
+func closeReason(r string) string {
+	r = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(r)), " ", "_")
+	if slices.Contains([]string{"completed", "not_planned", "duplicate"}, r) {
+		return r
+	}
+	return ""
 }
 
 // projectCommands are the gh project commands that change an issue's place on a
@@ -428,7 +454,7 @@ func parseProject(verb string, args []string) (op Operation, ok bool, err error)
 	// A field and a value given by name say which option is set.
 	if field, option := given["--field"], given["--value"]; field != "" && option != "" {
 		op.Field = field
-		op.Effects = append(op.Effects, Effect{Option, option})
+		op.Effects = append(op.Effects, Effect{Kind: Option, Arg: option})
 	}
 	return op, true, nil
 }
@@ -652,7 +678,7 @@ func parseProjectAPI(req Request) (op Operation, ok bool, err error) {
 			}
 			if option != "" {
 				op.Field = field
-				op.Effects = append(op.Effects, Effect{Option, option})
+				op.Effects = append(op.Effects, Effect{Kind: Option, Arg: option})
 			}
 		default:
 			return Operation{}, false, nil
@@ -682,16 +708,20 @@ func parseREST(method, path string, fields map[string][]string) (Operation, erro
 		switch {
 		case e.list != "" && len(fields[e.list]) > 0:
 			for _, v := range fields[e.list] {
-				op.Effects = append(op.Effects, Effect{e.kind, v})
+				op.Effects = append(op.Effects, Effect{Kind: e.kind, Arg: v})
 			}
 		case strings.HasSuffix(e.path, "{name}"):
-			op.Effects = []Effect{{e.kind, last}}
+			op.Effects = []Effect{{Kind: e.kind, Arg: last}}
 		case e.kind != "":
 			op.Effects = []Effect{{Kind: e.kind}}
 		}
 		if e.kind == "" {
 			for _, s := range fields["state"] {
-				op.Effects = append(op.Effects, Effect{Kind: map[string]Kind{"closed": Close, "open": Reopen}[s]})
+				e := Effect{Kind: map[string]Kind{"closed": Close, "open": Reopen}[s]}
+				if e.Kind == Close {
+					e.Reason = closeReason(lastOf(fields["state_reason"]))
+				}
+				op.Effects = append(op.Effects, e)
 				if s != "closed" && s != "open" {
 					return Operation{}, fmt.Errorf("state=%s is neither open nor closed", s)
 				}
@@ -841,7 +871,7 @@ func parseMutation(name string, args []string) (Operation, error) {
 		return Operation{}, fmt.Errorf("%s: write field= and option= together, such as field=Status option=Todo", name)
 	}
 	if option != "" {
-		op.Effects = append(op.Effects, Effect{Option, option})
+		op.Effects = append(op.Effects, Effect{Kind: Option, Arg: option})
 	}
 	if len(op.Effects) == 0 {
 		op.Effects = []Effect{{Kind: m.kind}}

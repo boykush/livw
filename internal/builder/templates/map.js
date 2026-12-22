@@ -60,8 +60,9 @@
     shown.forEach(function (r) {
       r.out.forEach(function (e) {
         if (!has(e, kind)) return;
-        // A rule that would start itself is left out, as in internal/builder.
-        var next = ins.filter(function (i) { return i.rule !== r && meets(e, i.port); });
+        // A rule that would start itself is left out, as in internal/builder,
+        // and so is one whose conditions the event cannot meet.
+        var next = ins.filter(function (i) { return i.rule !== r && meets(e, i.port) && (e.not || []).indexOf(i.rule.key) === -1; });
         // A run held for approval is pull_request's alone, as in internal/graph.
         var how = e.starts;
         if (how === 'approval' && next.length && next.every(function (i) { return i.port.target; })) how = 'no';

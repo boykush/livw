@@ -350,7 +350,7 @@ func (r *renderer) sources(n *graph.Node, project declare.Project) (from []strin
 		if len(m.After) == 0 {
 			for _, port := range m.In {
 				var by []*graph.Node
-				for _, l := range others(r.graph.Before(port), m) {
+				for _, l := range others(r.graph.Before(port, m), m) {
 					if l.Starts != graph.StartsNo {
 						by = append(by, l.Node)
 					}

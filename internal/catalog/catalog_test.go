@@ -13,11 +13,12 @@ func TestParse(t *testing.T) {
 	for text, want := range map[string][]catalog.Effect{
 		`gh issue create --label bug,triage -t "a b"`:                                                     {{Kind: "open"}, {Kind: "label", Arg: "bug"}, {Kind: "label", Arg: "triage"}},
 		`gh issue edit "$N" --add-label=ready --remove-label triage`:                                      {{Kind: "label", Arg: "ready"}, {Kind: "unlabel", Arg: "triage"}},
-		`gh issue close --reason "not planned" -c bye`:                                                    {{Kind: "close"}, {Kind: "comment"}},
+		`gh issue close --reason "not planned" -c bye`:                                                    {{Kind: "close", Reason: "not_planned"}, {Kind: "comment"}},
 		`gh issue comment --edit-last --create-if-none`:                                                   {{Kind: "edit-comment"}},
 		`gh issue list --label needs-info --search "x"`:                                                   {{Kind: "read", Arg: "needs-info"}},
 		`gh api repos/{owner}/{repo}/issues/$N/labels -f labels[]=a -f labels[]=b`:                        {{Kind: "label", Arg: "a"}, {Kind: "label", Arg: "b"}},
 		`gh api -X PATCH repos/${{ github.repository }}/issues/1 -f state=closed`:                         {{Kind: "close"}},
+		`gh api -X PATCH repos/o/r/issues/1 -f state=closed -f state_reason=not_planned`:                  {{Kind: "close", Reason: "not_planned"}},
 		`gh api -X DELETE /repos/$GITHUB_REPOSITORY/issues/1/labels/triage`:                               {{Kind: "unlabel", Arg: "triage"}},
 		`gh api /repos/o/r/issues`:                                                                        {{Kind: "read"}},
 		`graphql addLabelsToLabelable label=bug`:                                                          {{Kind: "label", Arg: "bug"}},
@@ -33,6 +34,28 @@ func TestParse(t *testing.T) {
 			t.Errorf("%s: %v", text, err)
 		} else if !slices.Equal(op.Effects, want) {
 			t.Errorf("%s: got %v, want %v", text, op.Effects, want)
+		}
+	}
+}
+
+// A close says why it closes the issue: as gh writes it, and as GitHub gives a
+// close that names no reason. One known only at run time stays unknown.
+func TestCloseReason(t *testing.T) {
+	for text, want := range map[string]string{
+		`gh issue close 1`:                                                             "completed",
+		`gh issue close 1 --reason completed`:                                          "completed",
+		`gh issue close 1 -r "not planned"`:                                            "not_planned",
+		`gh issue close 1 --reason=duplicate`:                                          "duplicate",
+		`gh issue close 1 --duplicate-of 2`:                                            "duplicate",
+		`gh issue close 1 --reason "$REASON"`:                                          "",
+		`gh api -X PATCH repos/o/r/issues/1 -f state=closed`:                           "",
+		`gh api -X PATCH repos/o/r/issues/1 -f state=closed -f state_reason=completed`: "completed",
+	} {
+		op, err := catalog.Parse(text)
+		if err != nil {
+			t.Errorf("%s: %v", text, err)
+		} else if got := op.Effects[0].Reason; got != want {
+			t.Errorf("%s: reason %q, want %q", text, got, want)
 		}
 	}
 }

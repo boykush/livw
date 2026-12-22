@@ -6,7 +6,10 @@ package expr
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -58,8 +61,12 @@ type Expr struct{ root *node }
 // Parse reads a condition, with or without its ${{ }}.
 func Parse(src string) (Expr, error) {
 	src = strings.TrimSpace(src)
-	if strings.HasPrefix(src, "${{") && strings.HasSuffix(src, "}}") && strings.Count(src, "${{") == 1 {
-		src = strings.TrimSpace(src[3 : len(src)-2])
+	if strings.HasPrefix(src, "${{") && strings.HasSuffix(src, "}}") {
+		// One ${{ }} round it all, unless what is inside is closed early:
+		// ${{ a }} && ${{ b }}. A string may hold ${{ of its own.
+		if inner := strings.TrimSpace(src[3 : len(src)-2]); strings.Count(src, "${{") == 1 || lexErr(inner) == nil {
+			src = inner
+		}
 	}
 	if src == "" {
 		return Expr{}, nil
@@ -118,7 +125,7 @@ func (e Expr) Compared(path string) []string {
 func (e Expr) Asked(path string) []string {
 	var out []string
 	e.walk(func(n *node) {
-		if n.op != "call" || n.name != "contains" || len(n.args) != 2 || n.args[0].op != "path" || n.args[0].name != path {
+		if n.op != "call" || n.name != "contains" || len(n.args) != 2 || (n.args[0].op != "path" || n.args[0].name != path) && joined(n) != path {
 			return
 		}
 		if s, ok := n.args[1].val.(string); ok && !slices.Contains(out, s) {
@@ -175,16 +182,18 @@ func truth(n *node, env Env) Tri {
 		return equal(value(n.args[0], env), value(n.args[1], env))
 	case "!=":
 		return not(equal(value(n.args[0], env), value(n.args[1], env)))
+	case "<", "<=", ">", ">=":
+		return order(n.op, value(n.args[0], env), value(n.args[1], env))
 	case "call":
-		return call(n, env)
-	case "lit", "path":
-		v := value(n, env)
-		if !v.Known {
-			return Unknown
+		if searches[n.name] != "" {
+			return call(n, env)
 		}
-		return tri(truthy(v))
 	}
-	return Unknown
+	v := value(n, env)
+	if !v.Known {
+		return Unknown
+	}
+	return tri(truthy(v))
 }
 
 func call(n *node, env Env) Tri {
@@ -194,6 +203,14 @@ func call(n *node, env Env) Tri {
 	if n.name == "contains" && n.args[0].op == "path" && strings.Contains(n.args[0].name, ".*") {
 		if item, ok := value(n.args[1], env).V.(string); ok && env != nil {
 			return env.Has(n.args[0].name, item)
+		}
+		return Unknown
+	}
+	// A list written out as one string holds the word wherever an item is
+	// that word, and may where none is: another item may hold it.
+	if list := joined(n); list != "" {
+		if item, ok := value(n.args[1], env).V.(string); ok && env != nil && env.Has(list, item) == True {
+			return True
 		}
 		return Unknown
 	}
@@ -229,6 +246,22 @@ func call(n *node, env Env) Tri {
 	return Unknown
 }
 
+// joined is the list a search looks through as one string, made with join()
+// or toJSON(): contains(join(github.event.issue.labels.*.name, ','), 'ready').
+func joined(n *node) string {
+	if n.name != "contains" || len(n.args) != 2 {
+		return ""
+	}
+	a := n.args[0]
+	if a.op != "call" || a.name != "join" && a.name != "toJSON" || len(a.args) == 0 || len(a.args) > 2 {
+		return ""
+	}
+	if a.args[0].op == "path" && strings.Contains(a.args[0].name, ".*") {
+		return a.args[0].name
+	}
+	return ""
+}
+
 func value(n *node, env Env) Value {
 	switch n.op {
 	case "lit":
@@ -237,58 +270,215 @@ func value(n *node, env Env) Value {
 		if env != nil {
 			return env.Lookup(n.name)
 		}
+	case "&&", "||":
+		// Each gives one of its sides, not a boolean: && the first that is
+		// falsy, || the first that is truthy, or else the last.
+		a := value(n.args[0], env)
+		if !a.Known {
+			return Value{}
+		}
+		if truthy(a) == (n.op == "&&") {
+			return value(n.args[1], env)
+		}
+		return a
 	case "call":
-		if n.name == "fromJSON" && len(n.args) == 1 {
-			if s, ok := value(n.args[0], env).V.(string); ok {
-				var v any
-				if json.Unmarshal([]byte(s), &v) == nil {
-					return Value{Known: true, V: v}
+		switch n.name {
+		case "fromJSON":
+			if len(n.args) == 1 {
+				if s, ok := value(n.args[0], env).V.(string); ok {
+					var v any
+					if json.Unmarshal([]byte(s), &v) == nil {
+						return Value{Known: true, V: v}
+					}
 				}
 			}
+			return Value{}
+		case "case":
+			return choose(n, env)
+		}
+		if searches[n.name] == "" {
+			return Value{}
+		}
+		fallthrough
+	case "!", "==", "!=", "<", "<=", ">", ">=":
+		if t := truth(n, env); t != Unknown {
+			return Value{Known: true, V: t == True}
 		}
 	}
 	return Value{}
 }
 
-// equal compares the way GitHub does where that is certain: strings ignore
-// case. Values of different types are coerced at run time, so they stay unknown,
-// save that a missing property never equals a word.
+// choose is what case() gives: the value after the first predicate that holds,
+// or the last argument where none does.
+func choose(n *node, env Env) Value {
+	if len(n.args)%2 == 0 {
+		return Value{}
+	}
+	for i := 0; i+1 < len(n.args); i += 2 {
+		switch truth(n.args[i], env) {
+		case True:
+			return value(n.args[i+1], env)
+		case Unknown:
+			return Value{}
+		}
+	}
+	return value(n.args[len(n.args)-1], env)
+}
+
+// equal compares the way GitHub does: strings ignore case, and values of
+// different types are compared as numbers, save a list or an object, which
+// equals nothing of another type. Two lists are equal only when they are one,
+// which livw cannot tell.
 func equal(a, b Value) Tri {
 	if !a.Known || !b.Known {
 		return Unknown
 	}
 	if a.Other || b.Other {
-		return False
+		return otherEqual(a, b)
 	}
 	if x, ok := a.V.(string); ok {
 		if y, ok := b.V.(string); ok {
 			return tri(strings.EqualFold(x, y))
 		}
-		if b.V == nil && x != "" {
-			return False
-		}
-		return Unknown
-	}
-	if a.V == nil {
-		if s, ok := b.V.(string); ok && s != "" {
-			return False
-		}
-		if b.V == nil {
-			return True
-		}
-		return Unknown
 	}
 	if x, ok := a.V.(bool); ok {
 		if y, ok := b.V.(bool); ok {
 			return tri(x == y)
 		}
 	}
-	if x, ok := a.V.(float64); ok {
-		if y, ok := b.V.(float64); ok {
-			return tri(x == y)
-		}
+	if a.V == nil && b.V == nil {
+		return True
+	}
+	ca, cb := collection(a.V), collection(b.V)
+	switch {
+	case ca && cb:
+		return Unknown
+	case ca || cb:
+		return False
+	}
+	x, y := number(a.V), number(b.V)
+	return tri(x == y) // false for NaN
+}
+
+// otherEqual compares a string known to be none of those the condition names.
+// It equals none of them; where the other side is no string, nothing is
+// certain but that a missing property is no word.
+func otherEqual(a, b Value) Tri {
+	if !a.Other {
+		a, b = b, a
+	}
+	switch b.V.(type) {
+	case string, nil:
+		return False
 	}
 	return Unknown
+}
+
+// order compares with <, <=, > or >=, as GitHub does: strings by their letters
+// whatever their case, other values as numbers. NaN, and a list or an object,
+// is neither less nor more than anything.
+func order(op string, a, b Value) Tri {
+	if !a.Known || !b.Known || a.Other || b.Other {
+		return Unknown
+	}
+	eq := False
+	if op == "<=" || op == ">=" {
+		eq = equal(a, b)
+		if eq == True {
+			return True
+		}
+	}
+	c, ok := sign(a.V, b.V)
+	if !ok {
+		return eq
+	}
+	switch op {
+	case "<", "<=":
+		return tri(c < 0)
+	}
+	return tri(c > 0)
+}
+
+// sign gives the sign of a against b, and false where neither is less.
+func sign(a, b any) (int, bool) {
+	if x, ok := a.(string); ok {
+		if y, ok := b.(string); ok {
+			// GitHub ignores case by comparing in upper case.
+			return strings.Compare(strings.ToUpper(x), strings.ToUpper(y)), true
+		}
+	}
+	if collection(a) || collection(b) {
+		return 0, false
+	}
+	x, y := number(a), number(b)
+	if math.IsNaN(x) || math.IsNaN(y) {
+		return 0, false
+	}
+	switch {
+	case x < y:
+		return -1, true
+	case x > y:
+		return 1, true
+	}
+	return 0, true
+}
+
+func collection(v any) bool {
+	switch v.(type) {
+	case []any, map[string]any:
+		return true
+	}
+	return false
+}
+
+// number is a value as GitHub takes it for a number: null is 0, a boolean 0 or
+// 1, and a string what it says, 0 when empty and NaN when it says no number.
+func number(v any) float64 {
+	switch x := v.(type) {
+	case nil:
+		return 0
+	case bool:
+		if x {
+			return 1
+		}
+		return 0
+	case float64:
+		return x
+	case string:
+		x = strings.TrimSpace(x)
+		if x == "" {
+			return 0
+		}
+		return parseNumber(x)
+	}
+	return math.NaN()
+}
+
+var decimal = regexp.MustCompile(`^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$`)
+
+// parseNumber reads a number as GitHub writes one: decimal with an exponent or
+// not, hexadecimal after 0x, octal after 0o, or Infinity. Anything else is NaN.
+func parseNumber(s string) float64 {
+	switch {
+	case decimal.MatchString(s):
+		f, err := strconv.ParseFloat(s, 64)
+		if err == nil || errors.Is(err, strconv.ErrRange) {
+			return f
+		}
+	case strings.HasPrefix(s, "0x") && len(s) > 2:
+		if i, err := strconv.ParseInt(s[2:], 16, 32); err == nil && !strings.ContainsAny(s[2:], "+-_") {
+			return float64(i)
+		}
+	case strings.HasPrefix(s, "0o") && len(s) > 2:
+		if i, err := strconv.ParseInt(s[2:], 8, 32); err == nil && !strings.ContainsAny(s[2:], "+-_") {
+			return float64(i)
+		}
+	case s == "Infinity":
+		return math.Inf(1)
+	case s == "-Infinity":
+		return math.Inf(-1)
+	}
+	return math.NaN()
 }
 
 func truthy(v Value) bool {
@@ -298,7 +488,7 @@ func truthy(v Value) bool {
 	case bool:
 		return x
 	case float64:
-		return x != 0
+		return x != 0 && !math.IsNaN(x)
 	case string:
 		return v.Other || x != ""
 	}
@@ -320,6 +510,46 @@ func not(t Tri) Tri {
 		return True
 	}
 	return Unknown
+}
+
+// errPartial is a condition with ${{ }} round a part of it. GitHub reads such
+// an if: as text with the parts put in, and text that is not empty holds.
+var errPartial = errors.New("${{ }} wraps only a part of the condition, so GitHub reads the whole as text, which always holds: wrap the whole condition in one ${{ }}, or leave ${{ }} out")
+
+// functions are GitHub's functions by their names in lower case: GitHub reads
+// a function's name whatever its case.
+var functions = map[string]string{}
+
+func init() {
+	for _, name := range []string{
+		"contains", "startsWith", "endsWith", "format", "join", "toJSON", "fromJSON", "hashFiles", "case",
+		"success", "always", "cancelled", "failure",
+	} {
+		functions[strings.ToLower(name)] = name
+	}
+}
+
+// fold writes a path the one way GitHub reads it, as it reads a context's name
+// and the properties under it whatever their case. Under github, what the
+// workflow names itself, its inputs and a dispatch's payload, keeps its case,
+// as do the names under other contexts, to be shown as written.
+func fold(path string) string {
+	parts := strings.Split(path, ".")
+	parts[0] = strings.ToLower(parts[0])
+	if parts[0] == "github" {
+		for i := 1; i < len(parts); i++ {
+			parts[i] = strings.ToLower(parts[i])
+			if parts[i] == "inputs" || parts[i] == "client_payload" {
+				break
+			}
+		}
+	}
+	return strings.Join(parts, ".")
+}
+
+func lexErr(src string) error {
+	_, err := lex(src)
+	return err
 }
 
 type token struct {
@@ -361,9 +591,12 @@ func lex(src string) ([]token, error) {
 		case strings.ContainsRune("!<>()[],.*", c):
 			toks = append(toks, token{"op", string(c)})
 			i++
-		case unicode.IsDigit(c) || c == '-':
+		case c == '$' && strings.HasPrefix(string(rs[i:]), "${{"):
+			return nil, errPartial
+		case unicode.IsDigit(c) || c == '-' || c == '+':
+			// A number runs to where a token could start, as GitHub reads one.
 			j := i + 1
-			for j < len(rs) && (unicode.IsDigit(rs[j]) || rs[j] == '.') {
+			for j < len(rs) && !unicode.IsSpace(rs[j]) && !strings.ContainsRune("()[],!=<>&|", rs[j]) {
 				j++
 			}
 			toks = append(toks, token{"num", string(rs[i:j])})
@@ -452,24 +685,40 @@ func (p *parser) unary() (*node, error) {
 	case "str":
 		return &node{op: "lit", val: t.text}, nil
 	case "num":
-		f, err := strconv.ParseFloat(t.text, 64)
-		return &node{op: "lit", val: f}, err
+		f := parseNumber(t.text)
+		if math.IsNaN(f) {
+			return nil, fmt.Errorf("unexpected %q", t.text)
+		}
+		return &node{op: "lit", val: f}, nil
 	case "ident":
+		// These words are GitHub's own, written in this case alone.
 		switch t.text {
 		case "true", "false":
 			return &node{op: "lit", val: t.text == "true"}, nil
 		case "null":
 			return &node{op: "lit"}, nil
+		case "NaN":
+			return &node{op: "lit", val: math.NaN()}, nil
+		case "Infinity":
+			return &node{op: "lit", val: math.Inf(1)}, nil
 		}
 		if p.accept("(") {
-			n, err := p.call(t.text)
+			name := t.text
+			if known, ok := functions[strings.ToLower(name)]; ok {
+				name = known
+			}
+			n, err := p.call(name)
 			if next := p.peek(); err != nil || next.kind != "op" || next.text != "." && next.text != "[" {
 				return n, err
 			}
 			// What a call's result holds is not followed, so it stays unknown.
-			return p.path(t.text + "()")
+			return p.path(name + "()")
 		}
-		return p.path(t.text)
+		n, err := p.path(t.text)
+		if err == nil {
+			n.name = fold(n.name)
+		}
+		return n, err
 	}
 	return nil, fmt.Errorf("unexpected %q", t.text)
 }

@@ -30,8 +30,18 @@ const (
 	AtMost    Op = "<="
 	More      Op = ">"
 	AtLeast   Op = ">="
+	In        Op = "in" // a part of a string written out
+	InNot     Op = "in-not"
 	Code      Op = "code" // a call livw has no words for, kept as written
+	// The state of the job's steps before, tested with no property.
+	Success   Op = "success"
+	Failure   Op = "failure"
+	Cancelled Op = "cancelled"
+	Always    Op = "always"
 )
+
+// statuses are the functions that test how the steps before went.
+var statuses = map[string]Op{"success": Success, "failure": Failure, "cancelled": Cancelled, "always": Always}
 
 // Operand is a property by its path, or a value written out.
 type Operand struct{ Path, Value string }
@@ -48,7 +58,7 @@ type Term struct {
 var opposite = map[Op]Op{
 	Is: IsNot, IsNot: Is, Any: None, None: Any, Has: HasNot, HasNot: Has, Set: Unset, Unset: Set,
 	Starts: StartsNot, StartsNot: Starts, Ends: EndsNot, EndsNot: Ends,
-	Less: AtLeast, AtLeast: Less, More: AtMost, AtMost: More,
+	Less: AtLeast, AtLeast: Less, More: AtMost, AtMost: More, In: InNot, InNot: In,
 }
 
 // mirrored is a comparison read from its other side.
@@ -131,9 +141,19 @@ func compare(n *node) Term {
 
 func search(n *node) Term {
 	code := Term{Op: Code, Code: n.String()}
+	if op, ok := statuses[n.name]; ok && len(n.args) == 0 {
+		return Term{Op: op}
+	}
 	op, ok := searches[n.name]
 	if !ok || len(n.args) != 2 {
 		return code
+	}
+	if list := joined(n); list != "" {
+		right, ok := operand(n.args[1])
+		if !ok || right.Path != "" {
+			return code
+		}
+		return Term{Op: Has, Left: Operand{Path: list}, Right: []Operand{right}}
 	}
 	if list, ok := value(n.args[0], nil).V.([]any); ok && op == Has {
 		left, ok := operand(n.args[1])
@@ -148,7 +168,15 @@ func search(n *node) Term {
 	}
 	left, okl := operand(n.args[0])
 	right, okr := operand(n.args[1])
-	if !okl || !okr || left.Path == "" {
+	if !okl || !okr {
+		return code
+	}
+	// A property looked for in a string written out, such as the activities
+	// contains('opened,edited', github.event.action) accepts.
+	if left.Path == "" && right.Path != "" && op == Has {
+		return Term{Op: In, Left: right, Right: []Operand{left}}
+	}
+	if left.Path == "" {
 		return code
 	}
 	return Term{Op: op, Left: left, Right: []Operand{right}}

@@ -3,7 +3,9 @@
 package graph
 
 import (
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/boykush/livw/internal/catalog"
@@ -61,6 +63,13 @@ type Emit struct {
 	State bool `json:"state"`
 	// Starts says whether a workflow can start on it.
 	Starts Starts `json:"starts"`
+	// Not are the rules whose start the event meets but whose conditions it
+	// cannot, by what the rule raising it writes out: the lifecycle leaves
+	// them out.
+	Not []string `json:"not,omitempty"`
+	// values are what the rule raising it writes out, by the path a condition
+	// reads them at: the assignee, the reason for a close.
+	values map[string]string
 }
 
 // Starts is whether an event raised by a workflow reaches the next one.
@@ -105,6 +114,8 @@ type Node struct {
 	// After are the rules this one waits for with needs. It starts when they are
 	// done, not on its triggers.
 	After []*Node
+	// paths are the conditions on each way through the rule to what it does.
+	paths [][]expr.Expr
 }
 
 // Graph is every rule about issues.
@@ -159,6 +170,17 @@ func Build(flows []*workflow.Workflow, kinds config.Kinds) *Graph {
 			}
 		}
 		dispatch(w, jobs)
+	}
+	for _, n := range g.Nodes {
+		for i := range n.Out {
+			for _, m := range g.Nodes {
+				if len(m.After) == 0 && slices.ContainsFunc(m.In, func(p Port) bool { return meets(n.Out[i].Port, p) }) {
+					if _, ok := g.reaches(n.Out[i], m, m.In); !ok {
+						n.Out[i].Not = append(n.Out[i].Not, m.Key)
+					}
+				}
+			}
+		}
 	}
 	return g
 }
@@ -310,6 +332,7 @@ func (g *Graph) node(w *workflow.Workflow, j *workflow.Job) *Node {
 	for _, s := range j.Steps {
 		if len(s.Actions) > 0 {
 			paths = append(paths, path{append(slices.Clone(j.Conds), s.Cond), s.Actions, s.Token})
+			n.paths = append(n.paths, paths[len(paths)-1].conds)
 		}
 	}
 	starts := ports(w, j)
@@ -596,7 +619,32 @@ func EmitOf(e catalog.Effect, token workflow.Token) (Emit, bool) {
 	if argPath[spec.Event] != "" && !e.Dynamic() {
 		out.Arg = e.Arg
 	}
+	out.values = written(e)
 	return out, true
+}
+
+// written are the values an effect writes out, by the path a condition on the
+// event it raises reads them at. One known only at run time is left out: a
+// variable, @me, or a milestone given by its number.
+func written(e catalog.Effect) map[string]string {
+	path := ""
+	switch e.Kind {
+	case catalog.Close:
+		if e.Reason != "" {
+			return map[string]string{"github.event.issue.state_reason": e.Reason}
+		}
+	case catalog.Assign, catalog.PRAssign:
+		path = "github.event.assignee.login"
+	case catalog.Milestone, catalog.PRMilestone:
+		if _, err := strconv.Atoi(e.Arg); err == nil {
+			return nil
+		}
+		path = "github.event.milestone.title"
+	}
+	if path == "" || e.Arg == "" || e.Dynamic() || strings.HasPrefix(e.Arg, "@") {
+		return nil
+	}
+	return map[string]string{path: e.Arg}
 }
 
 func addEmit(out []Emit, e catalog.Effect, token workflow.Token, kind string, kinds config.Kinds) []Emit {
@@ -610,6 +658,8 @@ func addEmit(out []Emit, e catalog.Effect, token workflow.Token, kind string, ki
 	for i := range out {
 		if out[i].ID() == emit.ID() && out[i].Starts == emit.Starts {
 			out[i].Kinds = with(out[i].Kinds, kind)
+			// Where two steps write different values, only a run tells which.
+			maps.DeleteFunc(out[i].values, func(k, v string) bool { return emit.values[k] != v })
 			return out
 		}
 	}
@@ -625,20 +675,23 @@ func (g *Graph) Next(e Emit) []Link {
 		if len(n.After) > 0 {
 			continue
 		}
-		if s, ok := reaches(e, n.In); ok {
+		if s, ok := g.reaches(e, n, n.In); ok {
 			out = append(out, Link{n, s})
 		}
 	}
 	return out
 }
 
-// reaches says whether an event starts a rule at any of its ports, and how. A
-// run held for approval is one of pull_request only: where a rule starts on
-// pull_request_target alone, it does not start.
-func reaches(e Emit, in []Port) (Starts, bool) {
+// reaches says whether an event starts a rule at any of the ports given, and
+// how: whether it meets one of them, and the rule's conditions can hold with
+// what the rule raising it writes out. A run held for approval is one of
+// pull_request only: where a rule starts on pull_request_target alone, it does
+// not start. n is nil where the port is a state a rule waits for an issue in,
+// whose conditions are not asked.
+func (g *Graph) reaches(e Emit, n *Node, in []Port) (Starts, bool) {
 	found, how := false, StartsNo
 	for _, p := range in {
-		if !meets(e.Port, p) {
+		if !meets(e.Port, p) || n != nil && !g.starts(e, n, p) {
 			continue
 		}
 		found = true
@@ -653,6 +706,40 @@ func reaches(e Emit, in []Port) (Starts, bool) {
 	return how, found
 }
 
+// starts says whether a rule's conditions can hold where an event meets one of
+// its starts. They are read again with the event as the rule before raises it:
+// with its label, its case, its activity where the start names every one, and
+// the values it writes out. A value known only at run time leaves the rule
+// starting.
+func (g *Graph) starts(e Emit, n *Node, p Port) bool {
+	if len(n.paths) == 0 {
+		return true
+	}
+	start := p
+	if strings.HasSuffix(p.Event, ".*") {
+		start.Event = e.Event
+	}
+	start.Arg = e.Arg
+	if e.Only != "" {
+		start.Only = e.Only
+	}
+	kinds := p.Kinds
+	if len(e.Kinds) > 0 && len(p.Kinds) > 0 {
+		kinds = slices.DeleteFunc(slices.Clone(p.Kinds), func(k string) bool { return !slices.Contains(e.Kinds, k) })
+	}
+	if len(kinds) == 0 {
+		kinds = []string{Any}
+	}
+	for _, kind := range kinds {
+		for _, conds := range n.paths {
+			if holds(conds, &env{start: start, kind: kind, kinds: g.kinds, raised: &e}) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Waiting lists the workflows that act on issues left in a state, once
 // something else starts them.
 func (g *Graph) Waiting(e Emit) []Link {
@@ -665,12 +752,14 @@ func (g *Graph) Waiting(e Emit) []Link {
 	return out
 }
 
-// Before lists the workflows that lead to a port.
-func (g *Graph) Before(p Port) []Link {
+// Before lists the workflows that lead to a port. Where the port is where the
+// rule to starts, an event has to meet its conditions too; to is nil for a
+// state a rule waits for an issue in.
+func (g *Graph) Before(p Port, to *Node) []Link {
 	var out []Link
 	for _, n := range g.Nodes {
 		for _, e := range n.Out {
-			if s, ok := reaches(e, []Port{p}); ok {
+			if s, ok := g.reaches(e, to, []Port{p}); ok {
 				out = append(out, Link{n, s})
 				break
 			}
@@ -708,6 +797,9 @@ type env struct {
 	// at path: the issue's, or the pull request's.
 	have map[string]bool
 	path string
+	// raised is the event as a rule before raises it, with what that rule
+	// writes out; nil where anyone may raise it.
+	raised *Emit
 }
 
 func (e *env) Lookup(path string) expr.Value {
@@ -720,6 +812,11 @@ func (e *env) Lookup(path string) expr.Value {
 	}
 	if event == catalog.Free {
 		action = e.start.Arg
+	}
+	if e.raised != nil {
+		if v, ok := e.raised.values[path]; ok {
+			return expr.Str(v)
+		}
 	}
 	switch path {
 	case "github.event_name":
@@ -747,12 +844,26 @@ func (e *env) Lookup(path string) expr.Value {
 		if t, ok := strings.CutPrefix(e.kind, "type:"); ok {
 			return expr.Str(t)
 		}
+	case "github.event.issue.state":
+		if s, ok := states[action]; ok && event == "issues" {
+			return expr.Str(s)
+		}
+	case "github.event.pull_request.state":
+		if s, ok := states[action]; ok && (event == "pull_request" || event == "pull_request_target") {
+			return expr.Str(s)
+		}
 	}
 	if path == argPath[e.start.Event] && path != "" {
 		if e.start.Arg != "" {
 			return expr.Str(e.start.Arg)
 		}
+		if e.raised != nil {
+			return expr.Value{} // a label known only at run time
+		}
 		return expr.Value{Known: true, Other: true}
+	}
+	if !carries(event, action, path) {
+		return expr.Null
 	}
 	return expr.Value{}
 }
