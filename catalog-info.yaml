@@ -23,3 +23,5 @@ spec:
     - component:adr
     - component:workflows
     - resource:github-pages
+    - resource:boykush-repo-writer
+    - resource:boykush-projects
