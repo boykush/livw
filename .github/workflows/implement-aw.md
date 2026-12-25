@@ -33,7 +33,7 @@ engine:
     organization-id: ${{ needs.anthropic-ids.outputs.organization-id }}
     service-account-id: ${{ needs.anthropic-ids.outputs.service-account-id }}
     workspace-id: ${{ needs.anthropic-ids.outputs.workspace-id }}
-model: opus
+model: sonnet
 max-ai-credits: 200 # 2 USD; the check on its output has its own cap, for 3 USD a run in all
 timeout-minutes: 60
 
