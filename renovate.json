@@ -5,5 +5,26 @@
   ],
   "postUpdateOptions": [
     "gomodTidy"
+  ],
+  "github-actions": {
+    "managerFilePatterns": [
+      "/^\\.github/workflows/[^/]+\\.md$/"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "gh-aw compiles each .lock.yml from its .md, so update the .md, never what is compiled from it",
+      "matchFileNames": [
+        ".github/workflows/*.lock.yml"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "An updated .md fails CI until it is compiled (mise run aw), so keep these in one pull request, apart from the workflows that need no compiling",
+      "matchFileNames": [
+        ".github/workflows/*.md"
+      ],
+      "groupName": "agentic workflow actions"
+    }
   ]
 }
