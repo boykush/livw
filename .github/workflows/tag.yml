@@ -228,7 +228,7 @@ jobs:
 
   # 出た版に入った Issue を、終わりにする。
   released:
-    name: タグのリリースが公開されたら、release/verified の Issue に release/released を付け、Done にする
+    name: タグのリリースが公開されたら、release/verified の Issue を閉じて release/released を付け、Done にする
     needs: release
     runs-on: ubuntu-latest
     permissions:
@@ -248,6 +248,9 @@ jobs:
           refs=$(gh api --paginate "repos/$GH_REPO/issues?state=all&labels=release/verified&per_page=100" --jq '.[]
             | select(.pull_request == null and all(.labels[]; .name != "release/released")) | {number, url: .html_url}')
           for n in $(jq -r .number <<< "$refs"); do
+            # Before the label: a run that stops here finds the issue again when resumed.
+            # livw: リリースされたので終わりにする。マージでは閉じない。
+            gh issue close "$n"
             # livw: リリースに入ったことを残す。
             gh issue edit "$n" --add-label release/released
           done
