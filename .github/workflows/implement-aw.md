@@ -1,11 +1,14 @@
 ---
+# livw: enabled
+# owner がラベルで渡した Issue を、AI が実装する。
+name: 実装担当
+description: owner が implementer/agent を付けたら、AI が実装して PR を出す
+
 # The owner hands an issue to an agent by its label, which does not say what runs it:
 # GitHub Agentic Workflows does, and Claude Code Action when that cannot. Edit this
 # file, then compile it into implement-aw.lock.yml, the workflow GitHub runs; CI
 # checks the two agree:
 #   mise run aw --approve
-name: 実装担当
-
 on:
   issues:
     types: [labeled]
@@ -90,12 +93,13 @@ jobs:
             | "\($key)=\(.[$key] // error("/anthropic/livw has no \($key)"))"
           ' <<<"$ids" >>"$GITHUB_OUTPUT"
 
-  # Takes the issue over on the Claude subscription when the API side could not implement
-  # it: no login, no credits, or over the cap. It asks nothing of the check on the agent's
-  # output, which runs on the same credits. A pull request that was stopped, or a question
-  # asked, is no failure of the agent job, so it stays there.
+  # API 側で実装できなくても、渡された Issue を止めない。
   fallback:
     name: gh-aw が実装できなかったら、Claude Code Action が引き継ぐ
+    # Takes the issue over on the Claude subscription when the API side could not implement
+    # it: no login, no credits, or over the cap. It asks nothing of the check on the agent's
+    # output, which runs on the same credits. A pull request that was stopped, or a question
+    # asked, is no failure of the agent job, so it stays there.
     needs: [activation, anthropic-ids, agent, detection, safe_outputs]
     detection-gate: status-only
     if: >-
@@ -117,6 +121,7 @@ jobs:
       # No prompt: the label hands over the issue itself as the request, and the
       # action cuts the only branch Claude can push to. No github_token either, so
       # the pull request is claude[bot]'s for the owner to approve.
+      # livw[gh pr create]: gh-aw が止まっても、実装を owner のレビューに出す。
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ steps.claude-token.outputs.token }}
@@ -140,6 +145,7 @@ safe-outputs:
   id-token: write
   threat-detection:
     max-ai-credits: 100 # 1 USD; 4 when left out
+  # 実装を owner のレビューに出す。
   create-pull-request:
     draft: false
     github-token: ${{ steps.writer.outputs.token }}
@@ -149,6 +155,7 @@ safe-outputs:
     protected-files:
       policy: blocked
       exclude: [README.md, go.mod, go.sum]
+  # 足りないことがあれば、実装せずに聞く。
   add-comment:
     max: 1
   # Every issue here goes on the Project, so a failure stays in the run.
