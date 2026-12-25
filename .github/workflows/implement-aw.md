@@ -10,6 +10,8 @@ on:
     types: [labeled]
     names: [implementer/gh-aw]
   roles: [admin]
+  reaction: eyes
+  status-comment: true # says on the issue that a run started, and how it ended
 # Only the owner's label hands an issue over, never anyone else's.
 if: github.event.sender.login == github.repository_owner
 
