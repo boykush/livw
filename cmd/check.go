@@ -21,7 +21,8 @@ func init() { rootCmd.AddCommand(checkCmd) }
 var checkCmd = &cobra.Command{
 	Use:   "check",
 	Short: "List what the workflows leave unsaid",
-	Long: `Read the workflows with a line "# livw: enabled" above their name: key.
+	Long: `Read the workflows with a line "# livw: enabled" above their name: key,
+an agentic workflow's (gh-aw) inside the frontmatter of its .md.
 
 Report every operation with no purpose written, every call about issues that
 livw cannot read and no comment names, and every comment that fits no call.

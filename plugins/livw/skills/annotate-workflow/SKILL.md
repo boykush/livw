@@ -27,6 +27,7 @@ jobs:
 ```
 
 - Mark each workflow that holds the team's rules with a line `# livw: enabled` above `name:`, on its own and at the margin. livw skips a workflow without it, so CI, releases and other workflows that are no rules stay out. `# livw: disabled` says so outright, and any other `# livw…` line there is reported. Ask before marking one when it is not clear which it is.
+- An agentic workflow (gh-aw) is the `.md` under `.github/workflows`, not the `.lock.yml` compiled from it, which is left alone. Its marker goes above `name:` inside the frontmatter, and a comment right above each safe output says what the agent does it for. livw reads the safe outputs themselves, so do not name them in brackets. `description:` names the agent's rule. Compile the file again after a change.
 - Put the comment right above the statement that makes the call, one for each call that changes something. More comment lines below it continue the purpose.
 - Do not write the operation when livw can read it: a `gh issue`, `gh pr`, `gh project` item or `gh api` call in bash or sh.
 - Also comment a `gh issue list --label …` or `gh pr list --label …` that picks the issues or pull requests a script works on. It tells livw which state they come from.

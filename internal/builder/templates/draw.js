@@ -51,6 +51,7 @@
       p.append(text);
       row.append(p);
     }
+    if (a.may) row.append(el('p', 'quiet', words.may));
     if (a.if) row.append(cond(a.if));
     [['stops', 'stops', words.stops], ['held', 'held', words.approval], ['unsure', 'quiet', words.unknown]].forEach(function (n) {
       if (a[n[0]]) row.append(el('p', n[1], [n[2]].concat(a[n[0]]).join('\n')));
