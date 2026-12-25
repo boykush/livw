@@ -5,7 +5,7 @@ golangci-lint = "2.16.0"
 # which older gh lacks: they install this one, not the runner's, so a
 # local run behaves as theirs.
 gh = "2.108.0"
-goreleaser = "2.20.5"
+goreleaser = "2.20.7"
 # Another version compiles the same .md into another .lock.yml.
 "github:github/gh-aw" = { version = "1.5.4", bin = "gh-aw" }
 
