@@ -34,7 +34,7 @@ engine:
     service-account-id: ${{ needs.anthropic-ids.outputs.service-account-id }}
     workspace-id: ${{ needs.anthropic-ids.outputs.workspace-id }}
 model: sonnet
-max-ai-credits: 200 # 2 USD; the check on its output has its own cap, for 3 USD a run in all
+max-ai-credits: 1 # TEMPORARY: stops the agent at once, to try the fallback; back to 200 after
 timeout-minutes: 60
 
 network:
