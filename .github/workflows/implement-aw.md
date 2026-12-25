@@ -1,8 +1,9 @@
 ---
 # The owner hands an issue to an agent by its label, which does not say what runs it:
-# GitHub Agentic Workflows does, and Claude Code Action when that cannot. Edit this file, then compile it into implement-aw.lock.yml, the workflow GitHub
-# runs, with gh-aw v1.5.4:
-#   gh aw compile implement-aw --approve
+# GitHub Agentic Workflows does, and Claude Code Action when that cannot. Edit this
+# file, then compile it into implement-aw.lock.yml, the workflow GitHub runs; CI
+# checks the two agree:
+#   mise run aw --approve
 name: 実装担当
 
 on:

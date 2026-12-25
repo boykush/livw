@@ -6,6 +6,8 @@ golangci-lint = "2.16.0"
 # local run behaves as theirs.
 gh = "2.108.0"
 goreleaser = "2.20.5"
+# Another version compiles the same .md into another .lock.yml.
+"github:github/gh-aw" = { version = "1.5.4", bin = "gh-aw" }
 
 [tasks.fmt]
 description = "Check gofmt formatting"
@@ -41,6 +43,10 @@ run = "go test -race ./..."
 [tasks.check]
 description = "Run all CI checks"
 depends = ["fmt", "vet", "lint", "tidy", "build", "test"]
+
+[tasks.aw]
+description = "Compile the agentic workflows (.md) into the .lock.yml GitHub runs"
+run = "gh-aw compile --purge --no-check-update"
 
 [tasks.site]
 description = "Assemble the Pages site: the landing page, and the demo in both languages"
