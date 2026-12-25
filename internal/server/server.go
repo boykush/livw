@@ -74,6 +74,12 @@ func htmlInjector(dir string) http.Handler {
 
 		f, err := root.Open(name)
 		if err != nil {
+			if strings.HasSuffix(r.URL.Path, "/") {
+				// A folder without index.html: the file server would list
+				// its contents, so answer as for a missing page instead.
+				http.NotFound(w, r)
+				return
+			}
 			fileServer.ServeHTTP(w, r) // keep 404 handling consistent
 			return
 		}

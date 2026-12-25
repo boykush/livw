@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -96,5 +97,19 @@ func TestMissingPageIsNotFound(t *testing.T) {
 		if w := get(t, files, url); w.Code != http.StatusNotFound {
 			t.Errorf("%s: status %d, want %d", url, w.Code, http.StatusNotFound)
 		}
+	}
+}
+
+func TestFolderWithoutIndexIsNotFound(t *testing.T) {
+	files := map[string]string{
+		"index.html": "<body></body>",
+		"js/app.js":  "console.log(1)",
+	}
+	w := get(t, files, "/js/")
+	if w.Code != http.StatusNotFound {
+		t.Errorf("status %d, want %d", w.Code, http.StatusNotFound)
+	}
+	if body := w.Body.String(); strings.Contains(body, "app.js") {
+		t.Errorf("body lists the folder: %q", body)
 	}
 }
