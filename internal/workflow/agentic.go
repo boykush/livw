@@ -75,7 +75,7 @@ func events(on *yaml.Node) *yaml.Node {
 // the safe outputs it is allowed; and those under jobs: are any workflow's.
 func (r *reader) agentic(w *Workflow, root *yaml.Node, env scope) {
 	first := &Job{ID: activation, Name: activation, Line: root.Line}
-	agent := &Job{ID: AgentJob, Name: w.Name, Purpose: w.Purpose, Line: root.Line, Needs: []string{activation}}
+	agent := &Job{ID: AgentJob, Name: w.Name, Purpose: w.Purpose, Line: root.Line, Needs: []string{activation}, Agent: true}
 	if n := get(root, "description"); n != nil && strings.TrimSpace(n.Value) != "" {
 		agent.Name = strings.Join(strings.Fields(n.Value), " ")
 	}

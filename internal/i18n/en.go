@@ -38,6 +38,8 @@ var en = map[string]string{
 	"part.then":        "Then",
 	"list.sep":         ", ",
 	"rule.unsaid":      "No purpose",
+	"rule.agent":       "Agent",
+	"rule.agent.ghaw":  "Agent (gh-aw)",
 	"rule.may":         "Only if the agent decides to",
 	"rule.owners":      "Owners",
 	"owns.labels":      "Label owners",

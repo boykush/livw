@@ -166,7 +166,7 @@ type frame struct {
 // in each facet.
 type item struct {
 	Key, Name, Starts, Search, Facets string
-	Current                           bool
+	Current, Agent                    bool
 }
 
 func (r *renderer) frame(root string, current *graph.Node) (frame, error) {
@@ -182,7 +182,7 @@ func (r *renderer) frame(root string, current *graph.Node) (frame, error) {
 		if err != nil {
 			return f, err
 		}
-		f.Items = append(f.Items, item{c.Key, c.Name, strings.Join(c.Starts, " / "), c.Search, string(data), n == current})
+		f.Items = append(f.Items, item{c.Key, c.Name, strings.Join(c.Starts, " / "), c.Search, string(data), n == current, c.Agent})
 	}
 	return f, nil
 }
@@ -217,6 +217,8 @@ type card struct {
 	// Guard names what the rule tests, and After the rules it waits for.
 	Guard string   `json:"guard,omitempty"`
 	After []string `json:"after,omitempty"`
+	// Agent says an agent carries the rule out.
+	Agent bool `json:"agent,omitempty"`
 	// Starts is what the rule's workflow starts on, as on: writes it.
 	Starts []string `json:"starts"`
 	Kinds  []string `json:"kinds"`
@@ -326,6 +328,7 @@ func (r *renderer) words() map[string]string {
 	for _, k := range []string{"if", "then"} {
 		out[k] = i18n.T(r.cfg.Lang, "part."+k)
 	}
+	out["agent"] = i18n.T(r.cfg.Lang, "rule.agent")
 	out["may"] = i18n.T(r.cfg.Lang, "rule.may")
 	out["unsaid"] = i18n.T(r.cfg.Lang, "rule.unsaid")
 	out["hand"] = i18n.T(r.cfg.Lang, "state.hand")
@@ -335,7 +338,7 @@ func (r *renderer) words() map[string]string {
 
 func (r *renderer) card(n *graph.Node) card {
 	j := n.Job
-	c := card{Key: n.Key, Name: j.Name, Flow: n.Flow.Key, File: filepath.Base(n.Flow.File), Purpose: j.Purpose, In: n.In, From: n.From, Out: n.Out, Kinds: n.Kinds, Guard: r.guard(j.If)}
+	c := card{Key: n.Key, Name: j.Name, Flow: n.Flow.Key, File: filepath.Base(n.Flow.File), Purpose: j.Purpose, In: n.In, From: n.From, Out: n.Out, Kinds: n.Kinds, Guard: r.guard(j.If), Agent: j.Agent}
 	for _, up := range n.After {
 		c.After = append(c.After, up.Key)
 	}
@@ -352,6 +355,9 @@ func (r *renderer) card(n *graph.Node) card {
 	c.Owners = r.owners.Owners(n.Flow.File)
 	words := append([]string{c.Name, c.Purpose, n.Flow.Name, n.Flow.File, j.If}, c.Starts...)
 	words = append(words, c.Owners...)
+	if c.Agent {
+		words = append(words, i18n.T(r.cfg.Lang, "rule.agent"))
+	}
 	_, crons := r.schedule(n.Flow)
 	words = append(words, crons...)
 	for _, p := range n.In {
@@ -459,6 +465,7 @@ type act struct {
 type ruleView struct {
 	frame
 	Key, Name, Purpose, File, Href string
+	Agent                          bool
 	Owners                         []owner
 	Relies                         []owned
 	Data                           template.JS
@@ -471,7 +478,7 @@ func (r *renderer) rule(n *graph.Node, root string) (ruleView, error) {
 		return ruleView{}, err
 	}
 	file := r.source.file(w.File)
-	v := ruleView{frame: around, Key: n.Key, Name: j.Name, Purpose: j.Purpose, File: filepath.Base(w.File), Href: file,
+	v := ruleView{frame: around, Key: n.Key, Name: j.Name, Purpose: j.Purpose, Agent: j.Agent, File: filepath.Base(w.File), Href: file,
 		Owners: r.ownersOf(w.File), Relies: r.relies(n)}
 	if file != "" {
 		v.Href = file + "#L" + strconv.Itoa(j.Line)

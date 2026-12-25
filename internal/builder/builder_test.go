@@ -1028,3 +1028,35 @@ func TestAgentsRuleSaysWhatItMayDo(t *testing.T) {
 		t.Error("a script's call is no matter of deciding")
 	}
 }
+
+func TestAgentsRuleIsTagged(t *testing.T) {
+	g := example(t, "en")
+	agent, script := node(t, g, "review-features.agent"), node(t, g, "accept-features.accept")
+	r := &renderer{graph: g, cfg: config.Config{Lang: "en"}}
+	if !r.card(agent).Agent || r.card(script).Agent {
+		t.Error("the lifecycle tags the agent's rule alone")
+	}
+	around, err := r.frame("", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range around.Items {
+		if i.Agent != (i.Key == agent.Key) {
+			t.Errorf("the list has %s as an agent's: %v", i.Key, i.Agent)
+		}
+	}
+	for _, n := range []*graph.Node{agent, script} {
+		v, err := r.rule(n, "../")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.Agent != (n == agent) {
+			t.Errorf("the page of %s says an agent's: %v", n.Key, v.Agent)
+		}
+	}
+	for _, b := range r.picture(script).Boxes {
+		if b.Agent != (b.ID == "before "+agent.Key) {
+			t.Errorf("beside the agent's rule, %s is tagged: %v", b.ID, b.Agent)
+		}
+	}
+}

@@ -38,6 +38,8 @@ var ja = map[string]string{
 	"part.then":        "アクション",
 	"list.sep":         "・",
 	"rule.unsaid":      "目的の記載なし",
+	"rule.agent":       "エージェント",
+	"rule.agent.ghaw":  "エージェント（gh-aw）",
 	"rule.may":         "エージェントが判断したときだけ",
 	"rule.owners":      "オーナー",
 	"owns.labels":      "ラベルのオーナー",
