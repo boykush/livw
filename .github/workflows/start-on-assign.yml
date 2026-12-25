@@ -10,12 +10,12 @@ permissions: {}
 jobs:
   # 人が自分で実装するときも、AI に頼むときも、着手を Project に映す。
   implementing:
-    name: 人がアサインされるか、owner が implementer/gh-aw を付けたら、Project を Implementing にする
+    name: 人がアサインされるか、owner が implementer/agent を付けたら、Project を Implementing にする
     # A bot's assignment says nothing of who works on it, and only the owner's label
     # starts implement-aw.
     if: >-
       (github.event.action == 'assigned' && github.event.assignee.type != 'Bot') ||
-      (github.event.action == 'labeled' && github.event.label.name == 'implementer/gh-aw' &&
+      (github.event.action == 'labeled' && github.event.label.name == 'implementer/agent' &&
       github.event.sender.login == github.repository_owner)
     runs-on: ubuntu-latest
     permissions:

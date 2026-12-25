@@ -1,14 +1,14 @@
 ---
-# The owner hands an issue to Claude by its label, and GitHub Agentic Workflows runs
-# it. Edit this file, then compile it into implement-aw.lock.yml, the workflow GitHub
+# The owner hands an issue to an agent by its label, which does not say what runs it:
+# GitHub Agentic Workflows does, and Claude Code Action when that cannot. Edit this file, then compile it into implement-aw.lock.yml, the workflow GitHub
 # runs, with gh-aw v1.5.4:
 #   gh aw compile implement-aw --approve
-name: 実装担当（gh-aw）
+name: 実装担当
 
 on:
   issues:
     types: [labeled]
-    names: [implementer/gh-aw]
+    names: [implementer/agent]
   roles: [admin]
   reaction: eyes
   status-comment: true # says on the issue that a run started, and how it ended
@@ -76,6 +76,43 @@ jobs:
             ("federation-rule-id", "organization-id", "service-account-id", "workspace-id") as $key
             | "\($key)=\(.[$key] // error("/anthropic/livw has no \($key)"))"
           ' <<<"$ids" >>"$GITHUB_OUTPUT"
+
+  # Takes the issue over on the Claude subscription when the API side could not implement
+  # it: no login, no credits, or over the cap. Only when that left no output at all, as
+  # taking over from a change the check stopped would carry it past that check.
+  fallback:
+    name: gh-aw が実装できなかったら、Claude Code Action が引き継ぐ
+    needs: [activation, anthropic-ids, agent, detection, safe_outputs]
+    detection-gate: status-only
+    if: >-
+      always() && needs.activation.result == 'success' &&
+      (needs.anthropic-ids.result == 'failure' || needs.agent.result == 'failure') &&
+      contains(fromJSON('["success", "skipped"]'), needs.detection.result) &&
+      contains(fromJSON('["success", "skipped"]'), needs.safe_outputs.result) &&
+      contains(fromJSON('["", "0"]'), needs.safe_outputs.outputs.process_safe_outputs_processed_count)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read # checkout
+      id-token: write # the Claude Code token and the Claude GitHub App's token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - id: claude-token
+        uses: boykush/workflows/.github/actions/claude-code-token@7b40b64cc95e385d3702c1ed8334a8d6b8591e92 # v1.4.0
+      # No prompt: the label hands over the issue itself as the request, and the
+      # action cuts the only branch Claude can push to. No github_token either, so
+      # the pull request is claude[bot]'s for the owner to approve.
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ steps.claude-token.outputs.token }}
+          label_trigger: implementer/agent
+          claude_args: >-
+            --model opus
+            --allowedTools "Bash(gh pr create:*),Bash(gh issue view:*),Bash(mise run:*),Bash(go:*),Bash(gofmt:*)"
+            --append-system-prompt "Implement the issue. If the issue does not say enough to build from, ask what is missing in your comment and stop. Otherwise run `mise run check`, and `go run . check` in the root and with `-C examples/en` and `-C examples/ja`, fix what they report, then commit, push, and open the pull request with `gh pr create` against the default branch, its body ending with `Closes #<the issue's number>`."
 
   # The App's pull request starts CI, which GITHUB_TOKEN's would leave waiting for approval.
   safe_outputs:

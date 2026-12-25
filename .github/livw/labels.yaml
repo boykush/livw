@@ -15,7 +15,7 @@
   color: 1d76db
   description: リリースに入った
 
-# 担当の代わり。Claude は Issue の担当者になれないので、役割/担当者のラベルで頼む。
-- name: implementer/gh-aw
+# 担当の代わり。AI は Issue の担当者になれないので、役割/担当者のラベルで頼む。
+- name: implementer/agent
   color: d97757
-  description: 実装担当は gh-aw で動く Claude
+  description: 実装担当は AI エージェント
