@@ -34,7 +34,7 @@ engine:
     service-account-id: ${{ needs.anthropic-ids.outputs.service-account-id }}
     workspace-id: ${{ needs.anthropic-ids.outputs.workspace-id }}
 model: opus
-max-ai-credits: 1000 # 10 USD a run
+max-ai-credits: 200 # 2 USD; the check on its output has its own cap, for 3 USD a run in all
 timeout-minutes: 60
 
 network:
@@ -89,6 +89,8 @@ jobs:
 
 safe-outputs:
   id-token: write
+  threat-detection:
+    max-ai-credits: 100 # 1 USD; 4 when left out
   create-pull-request:
     draft: false
     github-token: ${{ steps.writer.outputs.token }}
