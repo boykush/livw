@@ -18,7 +18,7 @@
     </div>{{end}}
     <ul>
       {{range .Items}}
-      <li data-search="{{.Search}}" data-facets="{{.Facets}}"><a href="{{$.Root}}rule/{{.Key}}.html"{{if .Current}} aria-current="{{if $.Home}}true{{else}}page{{end}}"{{end}}><b>{{.Name}}</b><span>{{.Starts}}</span></a></li>
+      <li data-search="{{.Search}}" data-facets="{{.Facets}}"><a href="{{$.Root}}rule/{{.Key}}.html"{{if .Current}} aria-current="{{if $.Home}}true{{else}}page{{end}}"{{end}}><b>{{.Name}}</b><span>{{.Starts}}{{if .Agent}} <i class="agent">{{t "rule.agent"}}</i>{{end}}</span></a></li>
       {{end}}
     </ul>
     {{if .Items}}<p id="none" class="none" hidden>{{t "filter.none"}}</p>{{else}}<p class="none">{{t "list.empty"}}</p>{{end}}
@@ -26,6 +26,7 @@
   {{if .Key}}
   <main>
     <div class="title">
+      {{if .Agent}}<span class="agent">{{t "rule.agent.ghaw"}}</span>{{end}}
       <h1>{{.Name}}</h1>
       {{if .Href}}<a class="file" href="{{.Href}}">{{.File}}</a>{{else}}<span class="file">{{.File}}</span>{{end}}
       {{with .Purpose}}<p>{{.}}</p>{{end}}

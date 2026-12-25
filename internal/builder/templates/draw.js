@@ -69,7 +69,7 @@
   }
 
   // box makes the element for a node: { type, title, small, hint, tone, code, href,
-  // test, guard, does, acts, people, pressed, press }. A rule reads in two parts
+  // test, guard, does, acts, people, agent, pressed, press }. A rule reads in two parts
   // under its name, if what holds and then what it does: what starts it is the
   // state the line comes from. What it tests is in full as test, or named by what
   // it looks at as guard.
@@ -82,6 +82,7 @@
       b.addEventListener('click', n.press);
     }
     if (n.code) b.title = n.code;
+    if (n.agent) b.append(el('span', 'agent', words.agent));
     b.append(el('b', '', n.title));
     if (n.small) {
       var small = el('small', '', n.small);

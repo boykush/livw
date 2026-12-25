@@ -27,6 +27,9 @@ type box struct {
 	Href   string       `json:"href,omitempty"`
 	Does   []doing      `json:"does,omitempty"`
 	People bool         `json:"people,omitempty"`
+	// Agent says an agent carries out the rule next to this one. The page's
+	// own rule says so in its heading.
+	Agent bool `json:"agent,omitempty"`
 	// Test is what the rule tests, and Acts its calls, written out where the
 	// picture is the whole page.
 	Test *condition `json:"test,omitempty"`
@@ -179,7 +182,7 @@ func others(links []graph.Link, n *graph.Node) []graph.Link {
 }
 
 func neighbour(side string, n *graph.Node) box {
-	return box{ID: side + n.Key, Type: "near", Title: n.Job.Name, Href: n.Key + ".html"}
+	return box{ID: side + n.Key, Type: "near", Title: n.Job.Name, Href: n.Key + ".html", Agent: n.Job.Agent}
 }
 
 // script marks data up for a script element. json.Marshal escapes < and >, so

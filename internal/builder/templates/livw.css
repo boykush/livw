@@ -124,6 +124,12 @@ a.node:hover { border-color: var(--link); color: var(--link); }
 .does code { font-size: 12px; font-weight: 500; }
 
 .person { flex: none; display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid #9aa2af; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='%234b5563'%3E%3Ccircle cx='9' cy='6.6' r='2.6'/%3E%3Cpath d='M4 14.2c.5-2.8 2.5-4 5-4s4.5 1.2 5 4z'/%3E%3C/svg%3E") center/100%; }
+.agent { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; line-height: 16px; font-style: normal; color: #4b5563; white-space: nowrap; }
+.agent::before { content: ""; flex: none; width: 14px; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%234b5563' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 2.6V5M7 8.6v1.2M11 8.6v1.2M1.8 8.4v2.2M16.2 8.4v2.2'/%3E%3Crect x='3.6' y='5' width='10.8' height='8.6' rx='2.2'/%3E%3C/svg%3E") center/100%; }
+.list .agent { margin-left: 6px; font-size: 12px; vertical-align: bottom; }
+.title .agent { grid-column: 1 / -1; font-size: 12px; }
+.node .agent { display: flex; margin-bottom: 4px; }
+
 .under { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 16px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 8px 0; font-size: 12px; color: var(--muted); }
 .legend li { display: flex; align-items: center; gap: 8px; }
@@ -154,7 +160,7 @@ a.node:hover { border-color: var(--link); color: var(--link); }
   .home .list [aria-current] b { font-weight: 500; }
   .site { display: none; }
   .title { grid-template-columns: minmax(0, 1fr); padding: 20px 20px 8px; }
-  .title p { grid-row: 2; }
+  .title > :is(.file, .owners) { order: 1; }
   .picture { padding-left: 20px; padding-right: 20px; }
   #filters input { width: 100%; }
   .facets summary { padding: 10px 0; margin-top: 0; }

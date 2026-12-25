@@ -76,6 +76,11 @@ func TestAgenticWorkflow(t *testing.T) {
 	if len(w.Triggers) != 1 || w.Triggers[0].Event != "issues" || !slices.Equal(w.Triggers[0].Types, []string{"labeled"}) {
 		t.Errorf("settings under on: are no triggers: %+v", w.Triggers)
 	}
+	for _, j := range w.Jobs {
+		if j.Agent != (j.ID == AgentJob) {
+			t.Errorf("%s runs an agent: %v", j.ID, j.Agent)
+		}
+	}
 	agent := jobOf(t, w, AgentJob)
 	if agent.Name != "Implementer" || agent.If != "github.event.sender.login == github.repository_owner" {
 		t.Errorf("agent %q if %q", agent.Name, agent.If)

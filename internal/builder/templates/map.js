@@ -55,7 +55,7 @@
       edges.push(seen[key] = { from: from, to: to, how: how, aside: aside || how === 'no' });
     }
     shown.forEach(function (r) {
-      nodes['r ' + r.key] = { id: 'r ' + r.key, type: 'rule', title: r.name, guard: r.guard, does: r.does.slice(0, 4), href: 'rule/' + encodeURIComponent(r.key) + '.html' };
+      nodes['r ' + r.key] = { id: 'r ' + r.key, type: 'rule', title: r.name, guard: r.guard, agent: r.agent, does: r.does.slice(0, 4), href: 'rule/' + encodeURIComponent(r.key) + '.html' };
     });
     // A rule that waits for others starts when they are done, not on its triggers.
     shown.forEach(function (r) {

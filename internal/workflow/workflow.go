@@ -69,7 +69,9 @@ type Job struct {
 	Conds                 []expr.Expr
 	Steps                 []*Step
 	Line                  int
-	cond                  expr.Expr
+	// Agent marks the job of an agentic workflow that its agent runs in.
+	Agent bool
+	cond  expr.Expr
 }
 
 // Step is one step. Only what the site draws is kept.
