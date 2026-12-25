@@ -61,7 +61,11 @@ func (b *Builder) Build() error {
 	if err != nil {
 		return err
 	}
-	r := &renderer{cfg: cfg, graph: graph.Build(flows, cfg.Kinds), source: sourceOf(b.Root), owners: owners, decl: decl, out: b.OutDir}
+	src, err := sourceOf(b.Root)
+	if err != nil {
+		return err
+	}
+	r := &renderer{cfg: cfg, graph: graph.Build(flows, cfg.Kinds), source: src, owners: owners, decl: decl, out: b.OutDir}
 	return r.render()
 }
 
