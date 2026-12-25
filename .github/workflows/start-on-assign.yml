@@ -8,7 +8,7 @@ on:
 permissions: {}
 
 jobs:
-  # 人が自分で実装するときも、implementer/claude で頼むときと同じく、着手を Project に映す。
+  # 人が自分で実装するときも、implementer/gh-aw で頼むときと同じく、着手を Project に映す。
   implementing:
     name: Issue に人がアサインされたら、Project を Implementing にする
     # A bot's assignment says nothing of who works on it.

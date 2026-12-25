@@ -1,7 +1,7 @@
 ---
-# A trial of GitHub Agentic Workflows beside implement.yml: the owner hands an issue
-# to one or the other by its label. Edit this file, then compile it into
-# implement-aw.lock.yml, the workflow GitHub runs, with gh-aw v1.5.4:
+# The owner hands an issue to Claude by its label, and GitHub Agentic Workflows runs
+# it. Edit this file, then compile it into implement-aw.lock.yml, the workflow GitHub
+# runs, with gh-aw v1.5.4:
 #   gh aw compile implement-aw --approve
 name: 実装担当（gh-aw）
 
@@ -101,7 +101,7 @@ jobs:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           ISSUE_URL: ${{ github.event.issue.html_url }}
         run: |
-          # As implement.yml does, by id: this App's token finds no item by the issue's URL.
+          # By id: this App's token finds no item by the issue's URL.
           item=$(gh project item-add 1 --owner boykush-org --url "$ISSUE_URL" --format json --jq .id)
           project=$(gh project view 1 --owner boykush-org --format json --jq .id)
           read -r field option < <(gh project field-list 1 --owner boykush-org --format json \

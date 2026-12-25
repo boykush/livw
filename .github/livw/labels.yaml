@@ -16,9 +16,6 @@
   description: リリースに入った
 
 # 担当の代わり。Claude は Issue の担当者になれないので、役割/担当者のラベルで頼む。
-- name: implementer/claude
-  color: d97757
-  description: 実装担当は Claude
 - name: implementer/gh-aw
   color: d97757
-  description: 実装担当は gh-aw で動く Claude（試用）
+  description: 実装担当は gh-aw で動く Claude
