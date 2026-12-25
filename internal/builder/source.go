@@ -32,9 +32,14 @@ func sourceOf(root string) source {
 	return source{repo, "https://github.com/" + repo + "/blob/" + rev + "/" + git("rev-parse", "--show-prefix")}
 }
 
+// file links to a file. GitHub renders Markdown, and numbers its lines only
+// when asked for the text.
 func (s source) file(path string) string {
 	if s.base == "" {
 		return ""
+	}
+	if strings.HasSuffix(path, ".md") {
+		return s.base + path + "?plain=1"
 	}
 	return s.base + path
 }

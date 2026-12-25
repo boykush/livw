@@ -117,6 +117,8 @@ type Action struct {
 	// Unread marks a call about issues that livw could not put into words, and
 	// that no comment names. It is drawn as just that, never guessed at.
 	Unread bool
+	// May marks what an agent is allowed to do, not bound to: a safe output.
+	May bool
 }
 
 // Writes says whether the action changes anything.
@@ -158,7 +160,7 @@ func Load(root string) ([]*Workflow, []Problem, error) {
 	names := map[string]string{}
 	for _, e := range entries {
 		ext := filepath.Ext(e.Name())
-		if e.IsDir() || ext != ".yml" && ext != ".yaml" {
+		if e.IsDir() || ext != ".yml" && ext != ".yaml" && ext != agenticExt {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, Dir, e.Name()))
@@ -166,9 +168,24 @@ func Load(root string) ([]*Workflow, []Problem, error) {
 			return nil, nil, err
 		}
 		file := filepath.ToSlash(filepath.Join(Dir, e.Name()))
+		if ext == agenticExt {
+			// Other Markdown may sit there too, and is none of livw's.
+			fm, ok := frontmatter(data)
+			if !ok {
+				continue
+			}
+			if on, _ := Head(file, fm); !on {
+				continue
+			}
+		} else if compiled(entries, e.Name()) {
+			names[e.Name()] = nameOf(file, data)
+			continue
+		}
 		enabled, marks := Head(file, data)
 		problems = append(problems, marks...)
-		names[e.Name()] = nameOf(file, data)
+		if ext != agenticExt {
+			names[e.Name()] = nameOf(file, data)
+		}
 		if !enabled {
 			if err := yaml.Unmarshal(data, &yaml.Node{}); err != nil {
 				problems = append(problems, Problem{file, 1, err.Error(), false})
@@ -306,13 +323,22 @@ func (r *reader) report(line int, fatal bool, format string, args ...any) {
 	r.problems = append(r.problems, Problem{r.file, line, fmt.Sprintf(format, args...), fatal})
 }
 
-// Parse reads one workflow file, without the actions it uses.
+// Parse reads one workflow file, without the actions it uses. An agentic
+// workflow's is read from its frontmatter.
 func Parse(file string, data []byte) (*Workflow, []Problem) {
 	return parse("", file, data)
 }
 
 func parse(repo, file string, data []byte) (*Workflow, []Problem) {
 	r := &reader{root: repo, file: file}
+	agentic := filepath.Ext(file) == agenticExt
+	if agentic {
+		var ok bool
+		if data, ok = frontmatter(data); !ok {
+			r.report(1, true, "no frontmatter between --- lines")
+			return nil, r.problems
+		}
+	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		r.report(1, true, "%v", err)
@@ -331,10 +357,15 @@ func parse(repo, file string, data []byte) (*Workflow, []Problem) {
 	}
 	w.Purpose = purposeAbove(&doc, root)
 	if on := get(root, "on"); on != nil {
+		if agentic {
+			on = events(on)
+		}
 		w.Triggers = r.triggers(on)
 	}
 	env := scope{}.with(get(root, "env"))
-	if jobs := get(root, "jobs"); jobs != nil {
+	if agentic {
+		r.agentic(w, root, env)
+	} else if jobs := get(root, "jobs"); jobs != nil {
 		for id, n := range pairs(jobs) {
 			w.Jobs = append(w.Jobs, r.job(id, n, env))
 		}

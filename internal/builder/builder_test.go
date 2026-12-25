@@ -1012,3 +1012,19 @@ func TestPictureOfAPullRequestRule(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentsRuleSaysWhatItMayDo(t *testing.T) {
+	g := example(t, "en")
+	n := node(t, g, "review-features.agent")
+	r := &renderer{graph: g, cfg: config.Config{Lang: "en"}}
+	acts := r.acts((source{"o/r", "https://github.com/o/r/blob/x/"}).file(n.Flow.File), n)
+	if len(acts) != 1 || !acts[0].May || acts[0].Does[0].Arg != "accepted" {
+		t.Fatalf("got %+v", acts)
+	}
+	if want := "https://github.com/o/r/blob/x/.github/workflows/review-features.md?plain=1#L"; !strings.HasPrefix(acts[0].Href, want) {
+		t.Errorf("GitHub numbers the lines of Markdown only as text: %s", acts[0].Href)
+	}
+	if acts := r.acts("", node(t, g, "accept-features.accept")); acts[0].May {
+		t.Error("a script's call is no matter of deciding")
+	}
+}

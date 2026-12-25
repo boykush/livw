@@ -25,10 +25,14 @@ type Effect struct {
 	// Reason is why a Close closes the issue, as GitHub's state_reason says it:
 	// completed, not_planned or duplicate. It is empty where only a run knows.
 	Reason string
+	// Pattern says Arg is a pattern of the values a safe output allows, such as
+	// team-*, not one of them.
+	Pattern bool
 }
 
-// Dynamic says the argument is only known when the workflow runs.
-func (e Effect) Dynamic() bool { return strings.Contains(e.Arg, "$") }
+// Dynamic says the argument is only known when the workflow runs: a variable,
+// or one of the values a pattern allows.
+func (e Effect) Dynamic() bool { return e.Pattern || strings.Contains(e.Arg, "$") }
 
 // Operation is one annotated call to GitHub.
 type Operation struct {

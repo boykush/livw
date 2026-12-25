@@ -33,6 +33,26 @@ livw reads what a script does from the script, so a comment says what the call i
 await markUnread(issue);
 ```
 
+An agentic workflow of [gh-aw](https://github.github.com/gh-aw/) is read from the `.md` a person writes; the `.lock.yml` compiled from it is passed over. The marker goes above `name:` inside the frontmatter, and a comment above a safe output says what it is for:
+
+```markdown
+---
+# livw: enabled
+name: Feature requests
+description: When a feature awaits a decision, an agent weighs it and may accept it
+on:
+  issues:
+    types: [labeled]
+    names: [needs-decision]
+safe-outputs:
+  # Accepts what plainly fits, which readies it.
+  add-labels:
+    allowed: [accepted]
+---
+```
+
+The agent is one rule, named by `description:`, or by `name:` without one. Its safe outputs are what it does, with the values they declare, and the site marks each as done only if the agent decides to; the lifecycle draws their lines as any other's. A safe output that works on an issue or a pull request, such as `add-comment`, is read as the pull request's where the workflow starts on nothing else. The jobs under `jobs:` are read as any workflow's, before the agent or after it as gh-aw runs them. Where neither a safe output nor `safe-outputs:` names a `github-token` or a `github-app`, gh-aw takes the secret `GH_AW_GITHUB_TOKEN` if there is one and `GITHUB_TOKEN` if not, so whether it starts the next workflow is drawn as unknown. The [examples](examples/en/.github/workflows) have one in [review-features.md](examples/en/.github/workflows/review-features.md).
+
 `livw --help` describes the form, and `livw check` lists what is left unsaid. [annotate-workflow](plugins/livw/skills/annotate-workflow/SKILL.md) is the skill that has a coding agent write the comments, and [internal/catalog](internal/catalog) is the list of operations and events livw knows.
 
 With a CODEOWNERS file, each rule's page names the owners of its workflow, and of the labels and Projects it relies on, as the file writes them; the list and the lifecycle can be narrowed to one owner. livw reads the file the way GitHub does and asks GitHub nothing. `livw check` notes a line GitHub skips and a pattern that matches no file.
@@ -151,6 +171,7 @@ Where an issue reaches a rule from is read from the lifecycle, never from the de
 - Conditions are read from `if:`. A branch inside a script is not. What an event carries is known for `issues`, `issue_comment`, `pull_request` and `pull_request_target`, save an issue's `typed`, `untyped`, `field_added`, `field_removed` and `status_changed`, which GitHub's webhook definitions do not give yet: on these, and on any other event, a property is unknown, never missing.
 - A run started with `gh workflow run`, or with the API that dispatches a workflow by its file, is followed to its end, so it leads only to a `workflow_run` that waits for that, or names no `types`. A workflow named only when the script runs, by its numeric id, or in another repository, is not followed, nor is a rule on `workflow_dispatch` that another workflow starts. A `repository_dispatch` is followed only where `gh api` raises it in the workflow's own repository with an `event_type` the script writes out: one sent with `--input`, with a name known only when the script runs, or to another repository, leads to no rule.
 - An event other than an issue's or a pull request's is drawn only as where a rule starts. livw reads what a script does to an issue or a pull request, so a release, a check or a discussion a workflow makes leads to no rule that starts on it. Filters other than `types:`, such as `branches:` on `pull_request` or `names:` on `image_version`, are not read.
+- Of an agentic workflow, livw reads what gh-aw v1.5.4 documents. gh-aw's own triggers, `slash_command:`, `label_command:` and shorthands such as `on: issue labeled bug`, are shown as written and joined to no other rule. What `imports:` brings in, `steps:` and what is added to gh-aw's own jobs, custom safe outputs (`jobs:`, `scripts:` and `actions:` under `safe-outputs:`), `dispatch-workflow`, and the safe outputs about anything but issues, pull requests and Projects are not read; nor is the issue gh-aw opens in place of a pull request it could not, or where no safe output is declared.
 - `livw check` reports an activity type an event does not have, and `types:` under an event that has none. An event livw does not know is drawn by its name, and its `types:` are not checked.
 - A `push` to any other branch, of tags, or with no `branches`, is drawn as a push. livw does not ask git or GitHub which branch is the default: `default-branch` in `livw.yaml` says so where it is not `main`.
 

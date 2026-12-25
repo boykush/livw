@@ -39,7 +39,7 @@ jobs:
   </div>
 
   <div class="points">
-    <section><h2>何をしているかは、スクリプトから読み取る</h2><p>何をしているかは、livw が <code>gh issue</code>・<code>gh pr</code>・<code>gh api</code> の呼び出しから読み取ります。同じことをコメントに書き写さないので、食い違いません。読み取れない呼び出しは、推測せずにそう表示します。</p></section>
+    <section><h2>何をしているかは、スクリプトから読み取る</h2><p>何をしているかは、livw が <code>gh issue</code>・<code>gh pr</code>・<code>gh api</code> の呼び出しから読み取ります。AI エージェントに許した操作は、<a href="https://github.github.com/gh-aw/">Agentic Workflows</a> の safe outputs から読み取ります。同じことをコメントに書き写さないので、食い違いません。読み取れない呼び出しは、推測せずにそう表示します。</p></section>
     <section><h2>ワークフローを探せば、ルールが見つかる</h2><p>ラベル、コマンド、目的の言葉で検索できます。開くと、そのワークフローが Issue をどの状態からどこへ進めるかが、1枚の図で分かります。</p></section>
     <section><h2>1種類の Issue を、作成から完了まで追う</h2><p>ライフサイクルで bug を選ぶと、バグに起こりうることだけが残ります。各ワークフローの <code>if:</code> から判定しています。</p></section>
     <section><h2>次につながるかどうかも見える</h2><p>操作が次のワークフローを起動するかは、どのトークンで動かすかで変わります。GitHub App のトークンならつながり、GITHUB_TOKEN なら途切れます。ただし PR の作成などは、承認を待って動きます。livw はその違いを線で描き分けます。</p></section>

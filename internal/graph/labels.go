@@ -56,7 +56,7 @@ func Labels(flows []*workflow.Workflow) []LabelUse {
 						file = a.File
 					}
 					for _, e := range a.Op.Effects {
-						if slices.Contains(labelKinds, e.Kind) {
+						if slices.Contains(labelKinds, e.Kind) && !e.Dynamic() {
 							add(e.Arg, file, a.Line)
 						}
 					}
