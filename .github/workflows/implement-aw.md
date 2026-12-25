@@ -51,6 +51,18 @@ tools:
 steps:
   - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
 
+# gh-aw ends the agent job as a success even when the cap or an API error stopped it, and
+# records the run as incomplete. Fail the job then, which is what fallback waits for.
+post-steps:
+  - name: Fail when the agent left the issue unfinished
+    if: >-
+      always() && contains(steps.collect_output.outputs.output_types, 'report_incomplete') &&
+      !contains(steps.collect_output.outputs.output_types, 'create_pull_request') &&
+      !contains(steps.collect_output.outputs.output_types, 'add_comment')
+    run: |
+      echo "::error::the agent stopped before it finished the issue"
+      exit 1
+
 jobs:
   anthropic-ids:
     name: Anthropic の ID を読む
@@ -79,8 +91,9 @@ jobs:
           ' <<<"$ids" >>"$GITHUB_OUTPUT"
 
   # Takes the issue over on the Claude subscription when the API side could not implement
-  # it: no login, no credits, or over the cap. Only when that left no output at all, as
-  # taking over from a change the check stopped would carry it past that check.
+  # it: no login, no credits, or over the cap. It asks nothing of the check on the agent's
+  # output, which runs on the same credits. A pull request that was stopped, or a question
+  # asked, is no failure of the agent job, so it stays there.
   fallback:
     name: gh-aw が実装できなかったら、Claude Code Action が引き継ぐ
     needs: [activation, anthropic-ids, agent, detection, safe_outputs]
@@ -88,9 +101,7 @@ jobs:
     if: >-
       always() && needs.activation.result == 'success' &&
       (needs.anthropic-ids.result == 'failure' || needs.agent.result == 'failure') &&
-      contains(fromJSON('["success", "skipped"]'), needs.detection.result) &&
-      contains(fromJSON('["success", "skipped"]'), needs.safe_outputs.result) &&
-      contains(fromJSON('["", "0"]'), needs.safe_outputs.outputs.process_safe_outputs_processed_count)
+      needs.safe_outputs.outputs.created_pr_number == '' && needs.safe_outputs.outputs.comment_url == ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
