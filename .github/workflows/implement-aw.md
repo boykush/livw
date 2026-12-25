@@ -10,6 +10,8 @@ on:
     types: [labeled]
     names: [implementer/gh-aw]
   roles: [admin]
+  reaction: eyes
+  status-comment: true # says on the issue that a run started, and how it ended
 # Only the owner's label hands an issue over, never anyone else's.
 if: github.event.sender.login == github.repository_owner
 
@@ -40,7 +42,7 @@ network:
 
 tools:
   edit:
-  bash: ["mise run *", "go *", "gofmt *", "git *"]
+  bash: ["mise run:*", "go:*", "gofmt:*", "git:*"] # a trailing " *" compiles to the bare command, refusing any argument
   github:
     toolsets: [issues, pull_requests, repos]
 
@@ -74,40 +76,6 @@ jobs:
             ("federation-rule-id", "organization-id", "service-account-id", "workspace-id") as $key
             | "\($key)=\(.[$key] // error("/anthropic/livw has no \($key)"))"
           ' <<<"$ids" >>"$GITHUB_OUTPUT"
-  implementing:
-    name: Project を Implementing にする
-    needs: activation # after the check on who labelled it
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read # checkout, for the gh version .mise.toml pins
-      id-token: write # sign the App's token through KMS
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          install_args: gh
-          cache: false # a run that writes to GitHub builds from nothing a cache could carry in
-      # GITHUB_TOKEN reaches no Project; this App reaches only boykush-org's.
-      - id: token
-        uses: boykush/workflows/.github/actions/github-app-token@7b40b64cc95e385d3702c1ed8334a8d6b8591e92 # v1.4.0
-        with:
-          app: boykush-projects
-          owner: boykush-org
-          permission-organization-projects: write
-      - name: Mark the issue Implementing
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          ISSUE_URL: ${{ github.event.issue.html_url }}
-        run: |
-          # As implement.yml does, by id: this App's token finds no item by the issue's URL.
-          item=$(gh project item-add 1 --owner boykush-org --url "$ISSUE_URL" --format json --jq .id)
-          project=$(gh project view 1 --owner boykush-org --format json --jq .id)
-          read -r field option < <(gh project field-list 1 --owner boykush-org --format json \
-            --jq '.fields[] | select(.name == "Status") | [.id, (.options[] | select(.name == "Implementing") | .id)] | @tsv')
-          if [ -z "${option:-}" ]; then echo "::error::the Project has no Status option Implementing"; exit 1; fi
-          gh project item-edit --id "$item" --project-id "$project" --field-id "$field" --single-select-option-id "$option"
 
   # The App's pull request starts CI, which GITHUB_TOKEN's would leave waiting for approval.
   safe_outputs:
