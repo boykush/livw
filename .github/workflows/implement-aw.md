@@ -42,7 +42,7 @@ network:
 
 tools:
   edit:
-  bash: ["mise run *", "go *", "gofmt *", "git *"]
+  bash: ["mise run:*", "go:*", "gofmt:*", "git:*"] # a trailing " *" compiles to the bare command, refusing any argument
   github:
     toolsets: [issues, pull_requests, repos]
 
