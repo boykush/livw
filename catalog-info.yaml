@@ -12,6 +12,10 @@ metadata:
     - url: https://boykush.github.io/livw/
       title: ドキュメント
       icon: docs
+    # The Project is boykush-org's, so GitHub lists it neither on this repository nor on its issues.
+    - url: https://github.com/orgs/boykush-org/projects/1
+      title: Project（Issue の状態）
+      icon: dashboard
   tags:
     - go
 spec:
