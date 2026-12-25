@@ -1,0 +1,5 @@
+rules:
+  adhoc-packages:
+    ignore:
+      # gh-aw's compiler writes the pinned npm install of Claude Code.
+      - implement-aw.lock.yml
