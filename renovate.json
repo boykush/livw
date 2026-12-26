@@ -20,11 +20,21 @@
       "enabled": false
     },
     {
-      "description": "An updated .md fails CI until it is compiled (mise run aw), so keep these in one pull request, apart from the workflows that need no compiling",
+      "description": "Compile an updated .md in the same commit. renovate-runner installs gh-aw and allows this command; its version has to be .mise.toml's, or CI fails, so keep these in one pull request, apart from the workflows that need no compiling",
       "matchFileNames": [
         ".github/workflows/*.md"
       ],
-      "groupName": "agentic workflow actions"
+      "groupName": "agentic workflow actions",
+      "postUpgradeTasks": {
+        "commands": [
+          "env -i HOME=/home/ubuntu PATH=/usr/bin:/bin /tmp/renovate-tools/gh-aw compile --purge --no-check-update"
+        ],
+        "fileFilters": [
+          ".github/workflows/*.lock.yml",
+          ".github/aw/actions-lock.json"
+        ],
+        "executionMode": "branch"
+      }
     }
   ]
 }
