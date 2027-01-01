@@ -52,7 +52,7 @@ tools:
 
 # The same tools as CI, so the agent runs the checks its pull request will meet.
 steps:
-  - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+  - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
 
 # gh-aw ends the agent job as a success even when the cap or an API error stopped it, and
 # records the run as incomplete. Fail the job then, which is what fallback waits for.
@@ -115,7 +115,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
       - id: claude-token
         uses: boykush/workflows/.github/actions/claude-code-token@7b40b64cc95e385d3702c1ed8334a8d6b8591e92 # v1.4.0
       # No prompt: the label hands over the issue itself as the request, and the
